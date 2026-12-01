@@ -93,7 +93,11 @@ function loadInitialRole(): UserRole {
 function checkIsStudentKioskMode(): boolean {
   if (typeof window === 'undefined') return false;
   try {
-    return new URLSearchParams(window.location.search).get('mode') === 'student';
+    const params = new URLSearchParams(window.location.search);
+    return (
+      params.get('mode') === 'student' ||
+      window.location.hash.includes('mode=student')
+    );
   } catch {
     return false;
   }
@@ -190,8 +194,9 @@ export default function App() {
     [accessToken, handleSheetFailure]
   );
 
-  // Initialize Firebase Auth listener (token stays strictly in memory)
+  // Initialize Firebase Auth listener only for staff/non-QR sessions
   useEffect(() => {
+    if (isStudentKioskMode) return;
     const unsubscribe = initAuth(
       (user, token) => {
         setGoogleUser(user);
@@ -205,7 +210,7 @@ export default function App() {
     );
     return () => unsubscribe();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [isStudentKioskMode]);
 
   const handleGoogleSignIn = async () => {
     setIsLoggingIn(true);

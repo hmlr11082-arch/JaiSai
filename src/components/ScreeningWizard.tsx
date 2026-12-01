@@ -1163,27 +1163,11 @@ export const ScreeningWizard: React.FC<ScreeningWizardProps> = ({
                 <span>ส่งข้อมูลเข้าสู่ฐานข้อมูลส่วนกลางเรียบร้อยแล้ว</span>
               </div>
             ) : (
-              <div className="rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] p-4 flex flex-wrap items-center justify-between gap-3">
-                <span className="text-xs sm:text-sm text-slate-700">
-                  บันทึกข้อมูลลงในเครื่องเรียบร้อย (รอส่งเข้า Google Sheet ส่วนกลาง)
+              <div className="rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] px-4 py-3 text-xs sm:text-sm text-slate-700 flex items-center gap-2">
+                <Check className="w-4 h-4 text-[#0066FF] shrink-0" aria-hidden="true" />
+                <span>
+                  บันทึกข้อมูลแบบคัดกรองเรียบร้อยแล้ว
                 </span>
-                {isSheetConnected ? (
-                  <button
-                    type="button"
-                    disabled={isSubmitting}
-                    onClick={() => setConfirmSingleUpload(true)}
-                    className="min-h-[38px] px-3.5 py-1.5 bg-[#0066FF] hover:bg-[#0052CC] text-white text-xs font-semibold rounded-xl"
-                  >
-                    {isSubmitting ? 'กำลังส่ง...' : 'ส่งข้อมูลเข้าส่วนกลาง'}
-                  </button>
-                ) : (
-                  <GoogleSignInButton
-                    compact
-                    loading={isLoggingIn}
-                    onClick={onGoogleSignIn}
-                    label="Sign in with Google"
-                  />
-                )}
               </div>
             )}
 

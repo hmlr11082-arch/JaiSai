@@ -81,20 +81,12 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
           <div className="flex items-center gap-2">
             <ShieldAlert className="w-4 h-4 text-[#0066FF] shrink-0" aria-hidden="true" />
             <span>
-              โหมดสำหรับผู้รับการประเมิน: ข้อมูลของคุณจะไม่แสดงผลของผู้อื่นเพื่อรักษาความเป็นส่วนตัว
+              โหมดสำหรับผู้รับการประเมิน: สามารถกรอกแบบคัดกรองได้ทันทีโดยไม่ต้องลงชื่อเข้าใช้ · ข้อมูลจะไม่แสดงผลของผู้อื่นเพื่อรักษาความเป็นส่วนตัว
               {isSheetConnected
                 ? ' · เชื่อมต่อระบบส่งข้อมูลเข้า Google Sheet ส่วนกลางแล้ว'
                 : ''}
             </span>
           </div>
-          {!isSheetConnected && (
-            <GoogleSignInButton
-              compact
-              loading={isLoggingIn}
-              onClick={onGoogleSignIn}
-              label="Sign in with Google"
-            />
-          )}
         </div>
       </div>
     );

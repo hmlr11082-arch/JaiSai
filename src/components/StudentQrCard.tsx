@@ -203,9 +203,10 @@ export const StudentQrCard: React.FC<StudentQrCardProps> = ({
             <div className="rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] p-3.5 flex items-start gap-2.5 text-xs text-slate-700 leading-relaxed">
               <Info className="w-4 h-4 text-[#0066FF] shrink-0 mt-0.5" aria-hidden="true" />
               <p>
-                <strong>ข้อควรทราบสำหรับการใช้งานจริง:</strong>{' '}
-                เมื่อนักเรียนสแกนจากมือถือส่วนตัวในโหมดจัดเก็บในเครื่อง (Local Storage) ผลการคัดกรองจะบันทึกบนอุปกรณ์ของนักเรียนและสามารถกด{' '}
-                <strong>“พิมพ์ / บันทึก PDF สรุปผล”</strong> เพื่อส่งให้ครูแนะแนวได้ทันที หากต้องการให้ผลส่งตรงเข้าเครื่องครูโดยอัตโนมัติจำเป็นต้องเชื่อมต่อฐานข้อมูลกลางตามคู่มือในหน้าตั้งค่า
+                <strong>ข้อควรทราบสำหรับการสแกนผ่านมือถือ:</strong>{' '}
+                ลิงก์ <code className="font-mono-tabular bg-white/80 px-1 rounded">?mode=student</code>{' '}
+                จะเปิดหน้ากรอกข้อมูลให้ทันทีโดยไม่มีหน้าลงชื่อเข้าใช้ภายในแอป ทั้งนี้หากเปิดจากลิงก์ทดสอบ (<code className="font-mono-tabular">ais-dev / ais-pre</code>) บนเครื่องอื่นที่ยังไม่ได้ลงชื่อเข้าใช้ Google อาจติดหน้ายืนยันสิทธิ์ของแพลตฟอร์ม แนะนำให้กด{' '}
+                <strong>Deploy / เผยแพร่แอปแบบสาธารณะ</strong> แล้วนำ URL ที่เผยแพร่มาวางด้านบนเพื่อสร้าง QR Code ให้นักเรียนเข้าทำแบบประเมินได้ทันที
               </p>
             </div>
           </div>
