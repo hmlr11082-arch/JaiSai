@@ -51,15 +51,15 @@ export const Footer: React.FC<FooterProps> = ({
             >
               เริ่มทำแบบคัดกรอง
             </button>
-            <button
-              type="button"
-              onClick={() => onNavigate('records')}
-              className="hover:text-[#1E6F88] underline underline-offset-4 transition-colors"
-            >
-              {isStudentKioskMode ? 'ผลคัดกรองของฉัน' : 'รายการข้อมูลทั้งหมด'}
-            </button>
             {!isStudentKioskMode && (
               <>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('records')}
+                  className="hover:text-[#1E6F88] underline underline-offset-4 transition-colors"
+                >
+                  รายการข้อมูลทั้งหมด
+                </button>
                 <button
                   type="button"
                   onClick={() => onNavigate('dashboard')}

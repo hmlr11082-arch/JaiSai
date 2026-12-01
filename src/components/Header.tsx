@@ -32,7 +32,7 @@ export const Header: React.FC<HeaderProps> = ({
   ];
 
   const navItems = isStudentKioskMode
-    ? allItems.filter((i) => i.id === 'screening' || i.id === 'records')
+    ? allItems.filter((i) => i.id === 'screening')
     : allItems;
 
   const pageTitle =

@@ -167,11 +167,18 @@ export const ScreeningWizard: React.FC<ScreeningWizardProps> = ({
     [phqAAnswers, st5Answers]
   );
 
+  const isStudentOnlyFlow = isStudentKioskMode || activeRole === 'viewer';
+  const visibleSteps = useMemo(
+    () => (isStudentOnlyFlow ? STEPS.slice(0, 3) : STEPS),
+    [isStudentOnlyFlow]
+  );
+
   const phqAAnsweredCount = phqAAnswers.filter((v) => v !== null).length;
   const st5AnsweredCount = st5Answers.filter((v) => v !== null).length;
   const totalAnsweredCount = phqAAnsweredCount + st5AnsweredCount;
   const totalQuestionsCount = PHQA_QUESTIONS.length + ST5_QUESTIONS.length;
-  const currentStepOrder = STEPS.find((s) => s.id === step)?.order ?? 1;
+  const rawStepOrder = STEPS.find((s) => s.id === step)?.order ?? 1;
+  const currentStepOrder = Math.min(rawStepOrder, visibleSteps.length);
 
   const handleResetNew = () => {
     setConsentAccepted(isStudentKioskMode);
@@ -349,10 +356,14 @@ export const ScreeningWizard: React.FC<ScreeningWizardProps> = ({
               <span>2. แบบคัดกรอง PHQ-A (9 ข้อ)</span>
               <span aria-hidden="true">→</span>
               <span>3. แบบประเมินความเครียด ST-5 (5 ข้อ)</span>
-              <span aria-hidden="true">→</span>
-              <span>4. ตรวจทานคำตอบ</span>
-              <span aria-hidden="true">→</span>
-              <span>5. ดูผลการประเมิน</span>
+              {!isStudentOnlyFlow && (
+                <>
+                  <span aria-hidden="true">→</span>
+                  <span>4. ตรวจทานคำตอบ</span>
+                  <span aria-hidden="true">→</span>
+                  <span>5. ดูผลการประเมิน</span>
+                </>
+              )}
             </div>
           </div>
 
@@ -396,7 +407,7 @@ export const ScreeningWizard: React.FC<ScreeningWizardProps> = ({
       <div className="bg-white border border-[#EDF1F7] rounded-2xl p-4 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="text-xs sm:text-sm font-medium text-slate-600 tabular-nums">
-            ขั้นตอนที่ {currentStepOrder} จาก {STEPS.length} · ตอบคำถามแล้ว{' '}
+            ขั้นตอนที่ {currentStepOrder} จาก {visibleSteps.length} · ตอบคำถามแล้ว{' '}
             <span className="font-semibold text-slate-900">
               {totalAnsweredCount} / {totalQuestionsCount} ข้อ
             </span>
@@ -420,17 +431,22 @@ export const ScreeningWizard: React.FC<ScreeningWizardProps> = ({
             style={{
               width: `${Math.max(
                 6,
-                Math.round((currentStepOrder / STEPS.length) * 100)
+                Math.round((currentStepOrder / visibleSteps.length) * 100)
               )}%`,
             }}
           />
         </div>
 
         {/* Stepper Navigation Buttons */}
-        <ol className="grid grid-cols-5 gap-1.5 sm:gap-2">
-          {STEPS.map((s) => {
+        <ol
+          className={`grid gap-1.5 sm:gap-2 ${
+            isStudentOnlyFlow ? 'grid-cols-3' : 'grid-cols-5'
+          }`}
+        >
+          {visibleSteps.map((s) => {
             const isCurrent = s.id === step;
             const isDone =
+              Boolean(savedRecord) ||
               s.order < currentStepOrder ||
               (s.id === 'result' && Boolean(savedRecord));
             const canClick =
@@ -965,14 +981,26 @@ export const ScreeningWizard: React.FC<ScreeningWizardProps> = ({
               <ArrowLeft className="w-4 h-4" aria-hidden="true" />
               <span>ย้อนกลับ</span>
             </button>
-            <button
-              type="button"
-              onClick={handleNextFromSt5}
-              className="min-h-[48px] px-6 py-2.5 bg-[#0066FF] hover:bg-[#0052CC] text-white text-sm font-semibold rounded-xl inline-flex items-center gap-2"
-            >
-              <span>ถัดไป: ตรวจทานคำตอบ</span>
-              <ArrowRight className="w-4 h-4" aria-hidden="true" />
-            </button>
+            {isStudentOnlyFlow ? (
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={handleConfirmAndSave}
+                className="min-h-[48px] px-6 py-2.5 bg-[#0066FF] hover:bg-[#0052CC] disabled:opacity-60 text-white text-sm font-semibold rounded-xl inline-flex items-center gap-2"
+              >
+                <FileCheck2 className="w-4 h-4" aria-hidden="true" />
+                <span>{isSubmitting ? 'กำลังส่งข้อมูล...' : 'ส่งข้อมูลแบบคัดกรอง'}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleNextFromSt5}
+                className="min-h-[48px] px-6 py-2.5 bg-[#0066FF] hover:bg-[#0052CC] text-white text-sm font-semibold rounded-xl inline-flex items-center gap-2"
+              >
+                <span>ถัดไป: ตรวจทานคำตอบ</span>
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              </button>
+            )}
           </div>
         </section>
       )}
@@ -1182,58 +1210,84 @@ export const ScreeningWizard: React.FC<ScreeningWizardProps> = ({
               </button>
             </div>
           </div>
+        </section>
+      )}
 
-          {pendingRecord && (
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="sheet-save-confirm-title"
-              className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
-            >
-              <div className="bg-white border border-[#EDF1F7] rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl">
-                <h3
-                  id="sheet-save-confirm-title"
-                  className="text-lg font-bold text-slate-900"
-                >
-                  {editingRecord
-                    ? 'ยืนยันอัปเดตข้อมูลใน Google Sheet ส่วนกลาง'
-                    : 'ยืนยันส่งและบันทึกข้อมูลเข้า Google Sheet ส่วนกลาง'}
-                </h3>
+      {/* STEP 5: RESULTS (or Student Submission Thank-You Screen) */}
+      {step === 'result' && savedRecord && isStudentOnlyFlow && (
+        <section className="space-y-6">
+          <div className="bg-white border border-[#EDF1F7] rounded-2xl p-6 sm:p-8 space-y-5">
+            <div className="flex items-start gap-3.5">
+              <span className="w-11 h-11 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center shrink-0">
+                <Check className="w-6 h-6" aria-hidden="true" />
+              </span>
+              <div className="space-y-1.5">
+                <h2 className="text-xl sm:text-2xl font-bold text-slate-900">
+                  ส่งข้อมูลแบบคัดกรองเรียบร้อยแล้ว
+                </h2>
                 <p className="text-sm text-slate-600 leading-relaxed">
-                  {editingRecord
-                    ? `ระบบจะอัปเดตแถวข้อมูลของ “${pendingRecord.generalInfo.participantCode}” (วันที่ ${formatThaiDate(
-                        pendingRecord.generalInfo.assessmentDate
-                      )}) ในสเปรดชีตส่วนกลาง Sheet ID: ${CENTRAL_SPREADSHEET_ID}`
-                    : `ระบบจะบันทึกข้อมูลการคัดกรองของ “${pendingRecord.generalInfo.participantCode}” (วันที่ ${formatThaiDate(
-                        pendingRecord.generalInfo.assessmentDate
-                      )}) เพิ่มลงในสเปรดชีตส่วนกลาง Sheet ID: ${CENTRAL_SPREADSHEET_ID}`}
+                  ขอบคุณ{' '}
+                  <strong className="text-slate-900">
+                    {savedRecord.generalInfo.participantCode}
+                  </strong>{' '}
+                  ที่ทำแบบประเมิน ข้อมูลของคุณถูกบันทึกเรียบร้อยเพื่อให้ครูแนะแนวหรือผู้เชี่ยวชาญดูแลช่วยเหลืออย่างเหมาะสมต่อไป
                 </p>
-                <div className="flex items-center justify-end gap-2.5 pt-2">
-                  <button
-                    type="button"
-                    disabled={isSubmitting}
-                    onClick={() => setPendingRecord(null)}
-                    className="min-h-[42px] px-4 py-2 text-sm font-medium text-slate-700 border border-slate-300 rounded-xl hover:bg-slate-50"
-                  >
-                    ยกเลิก
-                  </button>
-                  <button
-                    type="button"
-                    disabled={isSubmitting}
-                    onClick={() => executeSave(pendingRecord)}
-                    className="min-h-[42px] px-4 py-2 text-sm font-semibold text-white bg-[#0066FF] hover:bg-[#0052CC] rounded-xl disabled:opacity-60"
-                  >
-                    {isSubmitting ? 'กำลังส่งข้อมูล...' : 'ยืนยันบันทึกข้อมูล'}
-                  </button>
-                </div>
               </div>
             </div>
+
+            {saveOutcome?.syncedToSheet ? (
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-xs sm:text-sm font-medium text-emerald-800 flex items-center gap-2">
+                <Check className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>ส่งข้อมูลเข้าสู่ฐานข้อมูลส่วนกลางเรียบร้อยแล้ว</span>
+              </div>
+            ) : (
+              <div className="rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] p-4 flex flex-wrap items-center justify-between gap-3">
+                <span className="text-xs sm:text-sm text-slate-700">
+                  บันทึกข้อมูลลงในเครื่องเรียบร้อย (รอส่งเข้า Google Sheet ส่วนกลาง)
+                </span>
+                {isSheetConnected ? (
+                  <button
+                    type="button"
+                    disabled={isSubmitting}
+                    onClick={() => setConfirmSingleUpload(true)}
+                    className="min-h-[38px] px-3.5 py-1.5 bg-[#0066FF] hover:bg-[#0052CC] text-white text-xs font-semibold rounded-xl"
+                  >
+                    {isSubmitting ? 'กำลังส่ง...' : 'ส่งข้อมูลเข้าส่วนกลาง'}
+                  </button>
+                ) : (
+                  <GoogleSignInButton
+                    compact
+                    loading={isLoggingIn}
+                    onClick={onGoogleSignIn}
+                    label="Sign in with Google"
+                  />
+                )}
+              </div>
+            )}
+
+            <div className="pt-2 flex flex-wrap items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={handleResetNew}
+                className="min-h-[44px] px-5 py-2.5 text-sm font-semibold text-white bg-[#0066FF] hover:bg-[#0052CC] rounded-xl transition-colors"
+              >
+                กรอกแบบคัดกรองใหม่
+              </button>
+            </div>
+          </div>
+
+          {savedRecord.phqAResult.hasItem9Alert && (
+            <SafetyContactsBlock
+              hasItem9Alert={true}
+              contacts={contacts}
+              canConfigureContacts={false}
+              onOpenSettings={onOpenSettings}
+            />
           )}
         </section>
       )}
 
-      {/* STEP 5: RESULTS */}
-      {step === 'result' && savedRecord && (
+      {step === 'result' && savedRecord && !isStudentOnlyFlow && (
         <section className="space-y-6">
           {/* Header summary banner */}
           <div className="bg-white border border-[#EDF1F7] rounded-2xl p-6 sm:p-8 space-y-3">
@@ -1300,56 +1354,6 @@ export const ScreeningWizard: React.FC<ScreeningWizardProps> = ({
               </div>
             )}
           </div>
-
-          {confirmSingleUpload && (
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="single-upload-confirm-title"
-              className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
-            >
-              <div className="bg-white border border-[#EDF1F7] rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl">
-                <h3
-                  id="single-upload-confirm-title"
-                  className="text-lg font-bold text-slate-900"
-                >
-                  ยืนยันส่งข้อมูลเข้า Google Sheet ส่วนกลาง
-                </h3>
-                <p className="text-sm text-slate-600 leading-relaxed">
-                  ระบบจะเพิ่มข้อมูลของ “{savedRecord.generalInfo.participantCode}” (วันที่{' '}
-                  {formatThaiDate(savedRecord.generalInfo.assessmentDate)}) ลงในสเปรดชีตส่วนกลาง Sheet ID:{' '}
-                  {CENTRAL_SPREADSHEET_ID}
-                </p>
-                <div className="flex items-center justify-end gap-2.5 pt-2">
-                  <button
-                    type="button"
-                    disabled={isSubmitting}
-                    onClick={() => setConfirmSingleUpload(false)}
-                    className="min-h-[42px] px-4 py-2 text-sm font-medium text-slate-700 border border-slate-300 rounded-xl hover:bg-slate-50"
-                  >
-                    ยกเลิก
-                  </button>
-                  <button
-                    type="button"
-                    disabled={isSubmitting}
-                    onClick={async () => {
-                      setIsSubmitting(true);
-                      try {
-                        const res = await onUploadSingleRecord(savedRecord);
-                        setSaveOutcome(res);
-                        setConfirmSingleUpload(false);
-                      } finally {
-                        setIsSubmitting(false);
-                      }
-                    }}
-                    className="min-h-[42px] px-4 py-2 text-sm font-semibold text-white bg-[#0066FF] hover:bg-[#0052CC] rounded-xl disabled:opacity-60"
-                  >
-                    {isSubmitting ? 'กำลังส่งข้อมูล...' : 'ยืนยันส่งข้อมูล'}
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
 
           {/* Item 9 Safety Alert Placed Prominently (Never Hidden by Low Total Score) */}
           {savedRecord.phqAResult.hasItem9Alert && (
@@ -1519,15 +1523,13 @@ export const ScreeningWizard: React.FC<ScreeningWizardProps> = ({
                 <Printer className="w-4 h-4" aria-hidden="true" />
                 <span>พิมพ์ / บันทึก PDF สรุปผล</span>
               </button>
-              {activeRole !== 'viewer' && (
-                <button
-                  type="button"
-                  onClick={onNavigateRecords}
-                  className="min-h-[44px] px-4 py-2.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-sm font-medium rounded-xl transition-colors"
-                >
-                  ไปที่รายการข้อมูลทั้งหมด
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={onNavigateRecords}
+                className="min-h-[44px] px-4 py-2.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-sm font-medium rounded-xl transition-colors"
+              >
+                ไปที่รายการข้อมูลทั้งหมด
+              </button>
             </div>
 
             <button
@@ -1539,6 +1541,102 @@ export const ScreeningWizard: React.FC<ScreeningWizardProps> = ({
             </button>
           </div>
         </section>
+      )}
+
+      {pendingRecord && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="sheet-save-confirm-title"
+          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div className="bg-white border border-[#EDF1F7] rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl">
+            <h3
+              id="sheet-save-confirm-title"
+              className="text-lg font-bold text-slate-900"
+            >
+              {editingRecord
+                ? 'ยืนยันอัปเดตข้อมูลใน Google Sheet ส่วนกลาง'
+                : 'ยืนยันส่งและบันทึกข้อมูลเข้า Google Sheet ส่วนกลาง'}
+            </h3>
+            <p className="text-sm text-slate-600 leading-relaxed">
+              {editingRecord
+                ? `ระบบจะอัปเดตแถวข้อมูลของ “${pendingRecord.generalInfo.participantCode}” (วันที่ ${formatThaiDate(
+                    pendingRecord.generalInfo.assessmentDate
+                  )}) ในสเปรดชีตส่วนกลาง Sheet ID: ${CENTRAL_SPREADSHEET_ID}`
+                : `ระบบจะบันทึกข้อมูลการคัดกรองของ “${pendingRecord.generalInfo.participantCode}” (วันที่ ${formatThaiDate(
+                    pendingRecord.generalInfo.assessmentDate
+                  )}) เพิ่มลงในสเปรดชีตส่วนกลาง Sheet ID: ${CENTRAL_SPREADSHEET_ID}`}
+            </p>
+            <div className="flex items-center justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={() => setPendingRecord(null)}
+                className="min-h-[42px] px-4 py-2 text-sm font-medium text-slate-700 border border-slate-300 rounded-xl hover:bg-slate-50"
+              >
+                ยกเลิก
+              </button>
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={() => executeSave(pendingRecord)}
+                className="min-h-[42px] px-4 py-2 text-sm font-semibold text-white bg-[#0066FF] hover:bg-[#0052CC] rounded-xl disabled:opacity-60"
+              >
+                {isSubmitting ? 'กำลังส่งข้อมูล...' : 'ยืนยันบันทึกข้อมูล'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {confirmSingleUpload && savedRecord && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="single-upload-confirm-title"
+          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div className="bg-white border border-[#EDF1F7] rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl">
+            <h3
+              id="single-upload-confirm-title"
+              className="text-lg font-bold text-slate-900"
+            >
+              ยืนยันส่งข้อมูลเข้า Google Sheet ส่วนกลาง
+            </h3>
+            <p className="text-sm text-slate-600 leading-relaxed">
+              ระบบจะเพิ่มข้อมูลของ “{savedRecord.generalInfo.participantCode}” (วันที่{' '}
+              {formatThaiDate(savedRecord.generalInfo.assessmentDate)}) ลงในสเปรดชีตส่วนกลาง Sheet ID:{' '}
+              {CENTRAL_SPREADSHEET_ID}
+            </p>
+            <div className="flex items-center justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={() => setConfirmSingleUpload(false)}
+                className="min-h-[42px] px-4 py-2 text-sm font-medium text-slate-700 border border-slate-300 rounded-xl hover:bg-slate-50"
+              >
+                ยกเลิก
+              </button>
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={async () => {
+                  setIsSubmitting(true);
+                  try {
+                    const res = await onUploadSingleRecord(savedRecord);
+                    setSaveOutcome(res);
+                    setConfirmSingleUpload(false);
+                  } finally {
+                    setIsSubmitting(false);
+                  }
+                }}
+                className="min-h-[42px] px-4 py-2 text-sm font-semibold text-white bg-[#0066FF] hover:bg-[#0052CC] rounded-xl disabled:opacity-60"
+              >
+                {isSubmitting ? 'กำลังส่งข้อมูล...' : 'ยืนยันส่งข้อมูล'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
