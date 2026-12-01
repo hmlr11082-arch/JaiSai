@@ -1,14 +1,35 @@
 import React from 'react';
-import { ShieldAlert, UserCheck, DatabaseZap } from 'lucide-react';
+import {
+  UserCheck,
+  RefreshCw,
+  LogOut,
+  ExternalLink,
+  UploadCloud,
+  CheckCircle2,
+  AlertCircle,
+  ShieldAlert,
+} from 'lucide-react';
 import { UserRole } from '../types/screening';
+import { CENTRAL_SPREADSHEET_ID, CENTRAL_SPREADSHEET_URL } from '../services/googleSheets';
+import { GoogleSignInButton } from './GoogleSignInButton';
 
 interface WorkspaceBarProps {
   activeRole: UserRole;
   onChangeRole: (role: UserRole) => void;
-  lastBackupTime: string | null;
   totalRecords: number;
-  onOpenSettings: () => void;
   isStudentKioskMode?: boolean;
+  isSheetConnected: boolean;
+  googleUserEmail: string | null;
+  isLoggingIn: boolean;
+  isSyncingSheet: boolean;
+  lastSheetSyncTime: string | null;
+  unsyncedCount: number;
+  sheetError: string | null;
+  onGoogleSignIn: () => void;
+  onGoogleLogout: () => void;
+  onRefreshFromSheet: () => void;
+  onRequestSyncUnsynced: () => void;
+  onDismissSheetError: () => void;
 }
 
 const ROLE_OPTIONS: Array<{
@@ -36,21 +57,44 @@ const ROLE_OPTIONS: Array<{
 export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
   activeRole,
   onChangeRole,
-  lastBackupTime,
   totalRecords,
-  onOpenSettings,
   isStudentKioskMode = false,
+  isSheetConnected,
+  googleUserEmail,
+  isLoggingIn,
+  isSyncingSheet,
+  lastSheetSyncTime,
+  unsyncedCount,
+  sheetError,
+  onGoogleSignIn,
+  onGoogleLogout,
+  onRefreshFromSheet,
+  onRequestSyncUnsynced,
+  onDismissSheetError,
 }) => {
   const currentRoleMeta = ROLE_OPTIONS.find((r) => r.id === activeRole);
 
   if (isStudentKioskMode) {
     return (
       <div className="no-print bg-[#EFF6FF] border-b border-[#DBEAFE]">
-        <div className="px-4 sm:px-6 lg:px-8 py-2.5 flex items-center gap-2 text-xs text-[#0044AA]">
-          <ShieldAlert className="w-4 h-4 text-[#0066FF] shrink-0" aria-hidden="true" />
-          <span>
-            โหมดสำหรับผู้รับการประเมิน: ข้อมูลของคุณจะแสดงเฉพาะในรอบการใช้งานบนเครื่องนี้เท่านั้น และไม่สามารถเข้าถึงข้อมูลของผู้อื่นได้
-          </span>
+        <div className="px-4 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#0044AA]">
+          <div className="flex items-center gap-2">
+            <ShieldAlert className="w-4 h-4 text-[#0066FF] shrink-0" aria-hidden="true" />
+            <span>
+              โหมดสำหรับผู้รับการประเมิน: ข้อมูลของคุณจะไม่แสดงผลของผู้อื่นเพื่อรักษาความเป็นส่วนตัว
+              {isSheetConnected
+                ? ' · เชื่อมต่อระบบส่งข้อมูลเข้า Google Sheet ส่วนกลางแล้ว'
+                : ''}
+            </span>
+          </div>
+          {!isSheetConnected && (
+            <GoogleSignInButton
+              compact
+              loading={isLoggingIn}
+              onClick={onGoogleSignIn}
+              label="Sign in with Google"
+            />
+          )}
         </div>
       </div>
     );
@@ -59,29 +103,92 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
   return (
     <div className="no-print bg-white border-b border-[#EDF1F7]">
       <div className="px-4 sm:px-6 lg:px-8 py-2.5 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-2.5">
-        {/* Honest Local Storage Notice */}
-        <div className="flex items-start sm:items-center gap-2 text-xs text-slate-600 leading-relaxed">
-          <ShieldAlert className="w-4 h-4 text-[#0066FF] shrink-0 mt-0.5 sm:mt-0" aria-hidden="true" />
-          <p>
-            <span className="font-semibold text-slate-900">บันทึกข้อมูลจริงในเครื่อง (Local Storage):</span>{' '}
-            จัดเก็บข้อมูลในเบราว์เซอร์เครื่องนี้เท่านั้น ยังไม่ซิงก์ขึ้นคลาวด์ · แนะนำส่งออกสำรองเป็นประจำ ·{' '}
-            <button
-              type="button"
-              onClick={onOpenSettings}
-              className="underline underline-offset-2 font-medium text-[#0066FF] hover:text-[#0052CC]"
-            >
-              ตั้งค่าและคู่มือเชื่อมฐานข้อมูลจริง
-            </button>
-          </p>
+        {/* Central Google Sheets Connection Status */}
+        <div className="flex flex-wrap items-center gap-2.5 text-xs text-slate-600">
+          {isSheetConnected ? (
+            <div className="inline-flex items-center gap-1.5 text-emerald-700 font-semibold">
+              <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>เชื่อมต่อ Google Sheet ส่วนกลางแล้ว</span>
+            </div>
+          ) : (
+            <div className="inline-flex items-center gap-1.5 text-slate-800 font-semibold">
+              <ShieldAlert className="w-4 h-4 text-[#0066FF] shrink-0" aria-hidden="true" />
+              <span>ยังไม่เชื่อมต่อ Google Sheet ส่วนกลาง</span>
+            </div>
+          )}
+
+          <span className="text-slate-300" aria-hidden="true">·</span>
+
+          <a
+            href={CENTRAL_SPREADSHEET_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 text-slate-600 hover:text-[#0066FF] font-mono-tabular underline underline-offset-2"
+            title={`เปิดสเปรดชีต ${CENTRAL_SPREADSHEET_ID}`}
+          >
+            <span>Sheet ID: {CENTRAL_SPREADSHEET_ID.slice(0, 12)}...</span>
+            <ExternalLink className="w-3 h-3" aria-hidden="true" />
+          </a>
+
+          {isSheetConnected ? (
+            <>
+              {googleUserEmail && (
+                <>
+                  <span className="text-slate-300" aria-hidden="true">·</span>
+                  <span className="text-slate-500">{googleUserEmail}</span>
+                </>
+              )}
+              <button
+                type="button"
+                onClick={onRefreshFromSheet}
+                disabled={isSyncingSheet}
+                className="min-h-[30px] px-2.5 py-1 text-xs font-medium text-[#0066FF] bg-[#EFF6FF] border border-[#DBEAFE] hover:bg-[#DBEAFE] rounded-lg inline-flex items-center gap-1.5 disabled:opacity-50"
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${isSyncingSheet ? 'animate-spin' : ''}`}
+                  aria-hidden="true"
+                />
+                <span>{isSyncingSheet ? 'กำลังซิงก์...' : 'ดึงข้อมูลล่าสุด'}</span>
+              </button>
+
+              {unsyncedCount > 0 && (
+                <button
+                  type="button"
+                  onClick={onRequestSyncUnsynced}
+                  disabled={isSyncingSheet}
+                  className="min-h-[30px] px-2.5 py-1 text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 hover:bg-amber-100 rounded-lg inline-flex items-center gap-1.5"
+                >
+                  <UploadCloud className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>ส่งขึ้นส่วนกลาง ({unsyncedCount})</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={onGoogleLogout}
+                className="min-h-[30px] px-2 py-1 text-xs font-medium text-slate-500 hover:text-slate-900 rounded-lg inline-flex items-center gap-1"
+                title="ออกจากระบบ Google"
+              >
+                <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>ออกจากระบบ</span>
+              </button>
+            </>
+          ) : (
+            <GoogleSignInButton
+              compact
+              loading={isLoggingIn}
+              onClick={onGoogleSignIn}
+              label="Sign in with Google"
+            />
+          )}
         </div>
 
-        {/* Role Switcher & Local Snapshot Info */}
+        {/* Role Switcher & Sync Timestamp */}
         <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-1.5 text-xs text-slate-500">
-            <DatabaseZap className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
-            <span className="tabular-nums">
-              บันทึกล่าสุด: {lastBackupTime ? lastBackupTime : 'ยังไม่มี'} ({totalRecords} รายการ)
-            </span>
+          <div className="text-xs text-slate-500 tabular-nums">
+            {isSheetConnected
+              ? `ซิงก์ล่าสุด: ${lastSheetSyncTime || 'เมื่อสักครู่'} (${totalRecords} รายการ)`
+              : `ข้อมูลในเครื่อง: ${totalRecords} รายการ`}
           </div>
 
           <span className="hidden sm:inline text-slate-200" aria-hidden="true">|</span>
@@ -121,6 +228,22 @@ export const WorkspaceBar: React.FC<WorkspaceBarProps> = ({
           )}
         </div>
       </div>
+
+      {sheetError && (
+        <div className="px-4 sm:px-6 lg:px-8 py-2 bg-rose-50 border-t border-rose-200 flex items-center justify-between gap-2 text-xs text-rose-800">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>{sheetError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={onDismissSheetError}
+            className="font-semibold underline shrink-0"
+          >
+            ปิด
+          </button>
+        </div>
+      )}
     </div>
   );
 };

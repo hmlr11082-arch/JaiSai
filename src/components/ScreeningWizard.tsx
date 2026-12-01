@@ -36,17 +36,33 @@ import {
 } from '../utils/scoring';
 import { SafetyContactsBlock } from './SafetyContactsBlock';
 import { StudentQrCard } from './StudentQrCard';
+import { GoogleSignInButton } from './GoogleSignInButton';
+import { CENTRAL_SPREADSHEET_ID } from '../services/googleSheets';
+
+export interface SaveRecordOutcome {
+  syncedToSheet: boolean;
+  viaCollector?: boolean;
+  error?: string;
+}
 
 interface ScreeningWizardProps {
   activeRole: UserRole;
   contacts: EmergencyContact[];
   editingRecord: ScreeningRecord | null;
   onCancelEdit: () => void;
-  onSaveRecord: (record: ScreeningRecord, isEdit: boolean) => void;
+  onSaveRecord: (
+    record: ScreeningRecord,
+    isEdit: boolean
+  ) => Promise<SaveRecordOutcome>;
   onPrintRecord: (record: ScreeningRecord) => void;
   onNavigateRecords: () => void;
   onOpenSettings: () => void;
   isStudentKioskMode?: boolean;
+  isSheetConnected: boolean;
+  hasCollectorConfigured: boolean;
+  isLoggingIn: boolean;
+  onGoogleSignIn: () => void;
+  onUploadSingleRecord: (record: ScreeningRecord) => Promise<SaveRecordOutcome>;
 }
 
 const STEPS: Array<{ id: ScreeningStep; order: number; label: string }> = [
@@ -100,6 +116,11 @@ export const ScreeningWizard: React.FC<ScreeningWizardProps> = ({
   onNavigateRecords,
   onOpenSettings,
   isStudentKioskMode = false,
+  isSheetConnected,
+  hasCollectorConfigured,
+  isLoggingIn,
+  onGoogleSignIn,
+  onUploadSingleRecord,
 }) => {
   const todayIso = new Date().toISOString().slice(0, 10);
 
@@ -136,6 +157,10 @@ export const ScreeningWizard: React.FC<ScreeningWizardProps> = ({
 
   const [validationError, setValidationError] = useState<string | null>(null);
   const [savedRecord, setSavedRecord] = useState<ScreeningRecord | null>(null);
+  const [pendingRecord, setPendingRecord] = useState<ScreeningRecord | null>(null);
+  const [confirmSingleUpload, setConfirmSingleUpload] = useState<boolean>(false);
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [saveOutcome, setSaveOutcome] = useState<SaveRecordOutcome | null>(null);
 
   const completeness = useMemo(
     () => validateCompleteness(phqAAnswers, st5Answers),
@@ -164,6 +189,8 @@ export const ScreeningWizard: React.FC<ScreeningWizardProps> = ({
     setSt5Answers(Array<AnswerSlot>(5).fill(null));
     setValidationError(null);
     setSavedRecord(null);
+    setPendingRecord(null);
+    setSaveOutcome(null);
     if (editingRecord) {
       onCancelEdit();
     }
@@ -202,7 +229,22 @@ export const ScreeningWizard: React.FC<ScreeningWizardProps> = ({
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleConfirmAndSave = () => {
+  const executeSave = async (record: ScreeningRecord) => {
+    setIsSubmitting(true);
+    try {
+      const outcome = await onSaveRecord(record, Boolean(editingRecord));
+      setSaveOutcome(outcome);
+      setSavedRecord(record);
+      setPendingRecord(null);
+      setValidationError(null);
+      setStep('result');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleConfirmAndSave = async () => {
     const check = validateCompleteness(phqAAnswers, st5Answers);
     if (!check.isComplete) {
       const parts: string[] = [];
@@ -248,11 +290,12 @@ export const ScreeningWizard: React.FC<ScreeningWizardProps> = ({
       st5Result,
     };
 
-    onSaveRecord(record, Boolean(editingRecord));
-    setSavedRecord(record);
-    setValidationError(null);
-    setStep('result');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (isSheetConnected || hasCollectorConfigured) {
+      setPendingRecord(record);
+      return;
+    }
+
+    await executeSave(record);
   };
 
   // Pre-assessment Privacy & Screening Warning Gate
@@ -1124,19 +1167,68 @@ export const ScreeningWizard: React.FC<ScreeningWizardProps> = ({
 
               <button
                 type="button"
-                disabled={!completeness.isComplete}
+                disabled={!completeness.isComplete || isSubmitting}
                 onClick={handleConfirmAndSave}
                 className="min-h-[48px] px-6 py-3 bg-[#0066FF] hover:bg-[#0052CC] disabled:bg-slate-300 disabled:text-slate-500 text-white text-sm font-semibold rounded-xl inline-flex items-center justify-center gap-2 transition-colors"
               >
                 <FileCheck2 className="w-4 h-4" aria-hidden="true" />
                 <span>
-                  {editingRecord
+                  {isSubmitting
+                    ? 'กำลังบันทึก...'
+                    : editingRecord
                     ? 'ยืนยันการแก้ไขและแสดงผล'
                     : 'ยืนยันบันทึกและดูผลการประเมิน'}
                 </span>
               </button>
             </div>
           </div>
+
+          {pendingRecord && (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="sheet-save-confirm-title"
+              className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
+            >
+              <div className="bg-white border border-[#EDF1F7] rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl">
+                <h3
+                  id="sheet-save-confirm-title"
+                  className="text-lg font-bold text-slate-900"
+                >
+                  {editingRecord
+                    ? 'ยืนยันอัปเดตข้อมูลใน Google Sheet ส่วนกลาง'
+                    : 'ยืนยันส่งและบันทึกข้อมูลเข้า Google Sheet ส่วนกลาง'}
+                </h3>
+                <p className="text-sm text-slate-600 leading-relaxed">
+                  {editingRecord
+                    ? `ระบบจะอัปเดตแถวข้อมูลของ “${pendingRecord.generalInfo.participantCode}” (วันที่ ${formatThaiDate(
+                        pendingRecord.generalInfo.assessmentDate
+                      )}) ในสเปรดชีตส่วนกลาง Sheet ID: ${CENTRAL_SPREADSHEET_ID}`
+                    : `ระบบจะบันทึกข้อมูลการคัดกรองของ “${pendingRecord.generalInfo.participantCode}” (วันที่ ${formatThaiDate(
+                        pendingRecord.generalInfo.assessmentDate
+                      )}) เพิ่มลงในสเปรดชีตส่วนกลาง Sheet ID: ${CENTRAL_SPREADSHEET_ID}`}
+                </p>
+                <div className="flex items-center justify-end gap-2.5 pt-2">
+                  <button
+                    type="button"
+                    disabled={isSubmitting}
+                    onClick={() => setPendingRecord(null)}
+                    className="min-h-[42px] px-4 py-2 text-sm font-medium text-slate-700 border border-slate-300 rounded-xl hover:bg-slate-50"
+                  >
+                    ยกเลิก
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isSubmitting}
+                    onClick={() => executeSave(pendingRecord)}
+                    className="min-h-[42px] px-4 py-2 text-sm font-semibold text-white bg-[#0066FF] hover:bg-[#0052CC] rounded-xl disabled:opacity-60"
+                  >
+                    {isSubmitting ? 'กำลังส่งข้อมูล...' : 'ยืนยันบันทึกข้อมูล'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
         </section>
       )}
 
@@ -1155,10 +1247,21 @@ export const ScreeningWizard: React.FC<ScreeningWizardProps> = ({
                   ? ` (${savedRecord.generalInfo.studentId})`
                   : ''}
               </div>
-              <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0066FF]">
-                <Check className="w-4 h-4" aria-hidden="true" />
-                บันทึกข้อมูลลงในเครื่องเรียบร้อย
-              </div>
+              {saveOutcome?.syncedToSheet ? (
+                <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
+                  <Check className="w-4 h-4" aria-hidden="true" />
+                  <span>
+                    {saveOutcome.viaCollector
+                      ? 'ส่งข้อมูลเข้า Google Sheet ส่วนกลางแล้ว'
+                      : 'บันทึกเข้า Google Sheet ส่วนกลางเรียบร้อย'}
+                  </span>
+                </div>
+              ) : (
+                <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0066FF]">
+                  <Check className="w-4 h-4" aria-hidden="true" />
+                  <span>บันทึกข้อมูลในเครื่องเรียบร้อย (รอส่งขึ้น Sheet ส่วนกลาง)</span>
+                </div>
+              )}
             </div>
             <h2 className="text-2xl font-bold text-slate-900">
               สรุปผลการคัดกรองเบื้องต้น
@@ -1167,7 +1270,86 @@ export const ScreeningWizard: React.FC<ScreeningWizardProps> = ({
               ผลนี้เป็นเพียงข้อมูลคัดกรอง หากกังวลหรืออาการรบกวนชีวิตประจำวัน ควรปรึกษาผู้เชี่ยวชาญ
               (แบบประเมินนี้เป็นการคัดกรองเบื้องต้น ไม่สรุปว่าเป็นการวินิจฉัยโรค)
             </p>
+            {saveOutcome?.error && (
+              <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
+                ไม่สามารถส่งเข้า Google Sheet ได้ในขณะนี้: {saveOutcome.error} (ข้อมูลถูกสำรองไว้ในเครื่องนี้แล้ว)
+              </div>
+            )}
+            {!saveOutcome?.syncedToSheet && (
+              <div className="pt-2 border-t border-[#F1F5F9] flex flex-wrap items-center justify-between gap-3">
+                <span className="text-xs text-slate-600">
+                  หากบัญชี Google ของคุณมีสิทธิ์เข้าถึงสเปรดชีตส่วนกลาง ({CENTRAL_SPREADSHEET_ID.slice(0, 12)}...) สามารถส่งผลรอบนี้ไปรวมที่ส่วนกลางได้ทันที
+                </span>
+                {isSheetConnected ? (
+                  <button
+                    type="button"
+                    disabled={isSubmitting}
+                    onClick={() => setConfirmSingleUpload(true)}
+                    className="min-h-[38px] px-3.5 py-1.5 bg-[#0066FF] hover:bg-[#0052CC] text-white text-xs font-semibold rounded-xl"
+                  >
+                    {isSubmitting ? 'กำลังส่ง...' : 'ส่งข้อมูลนี้เข้า Google Sheet ส่วนกลาง'}
+                  </button>
+                ) : (
+                  <GoogleSignInButton
+                    compact
+                    loading={isLoggingIn}
+                    onClick={onGoogleSignIn}
+                    label="Sign in with Google"
+                  />
+                )}
+              </div>
+            )}
           </div>
+
+          {confirmSingleUpload && (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="single-upload-confirm-title"
+              className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
+            >
+              <div className="bg-white border border-[#EDF1F7] rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl">
+                <h3
+                  id="single-upload-confirm-title"
+                  className="text-lg font-bold text-slate-900"
+                >
+                  ยืนยันส่งข้อมูลเข้า Google Sheet ส่วนกลาง
+                </h3>
+                <p className="text-sm text-slate-600 leading-relaxed">
+                  ระบบจะเพิ่มข้อมูลของ “{savedRecord.generalInfo.participantCode}” (วันที่{' '}
+                  {formatThaiDate(savedRecord.generalInfo.assessmentDate)}) ลงในสเปรดชีตส่วนกลาง Sheet ID:{' '}
+                  {CENTRAL_SPREADSHEET_ID}
+                </p>
+                <div className="flex items-center justify-end gap-2.5 pt-2">
+                  <button
+                    type="button"
+                    disabled={isSubmitting}
+                    onClick={() => setConfirmSingleUpload(false)}
+                    className="min-h-[42px] px-4 py-2 text-sm font-medium text-slate-700 border border-slate-300 rounded-xl hover:bg-slate-50"
+                  >
+                    ยกเลิก
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isSubmitting}
+                    onClick={async () => {
+                      setIsSubmitting(true);
+                      try {
+                        const res = await onUploadSingleRecord(savedRecord);
+                        setSaveOutcome(res);
+                        setConfirmSingleUpload(false);
+                      } finally {
+                        setIsSubmitting(false);
+                      }
+                    }}
+                    className="min-h-[42px] px-4 py-2 text-sm font-semibold text-white bg-[#0066FF] hover:bg-[#0052CC] rounded-xl disabled:opacity-60"
+                  >
+                    {isSubmitting ? 'กำลังส่งข้อมูล...' : 'ยืนยันส่งข้อมูล'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Item 9 Safety Alert Placed Prominently (Never Hidden by Low Total Score) */}
           {savedRecord.phqAResult.hasItem9Alert && (

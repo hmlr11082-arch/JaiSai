@@ -3,7 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { User } from 'firebase/auth';
 import {
   AppView,
   BackupSnapshot,
@@ -13,14 +14,33 @@ import {
 } from './types/screening';
 import { DEFAULT_EMERGENCY_CONTACTS, DEMO_RECORDS } from './data/demoData';
 import { exportBackupSnapshot, exportRecordsToCsv } from './utils/export';
+import {
+  clearCachedToken,
+  getAccessToken,
+  googleSignIn,
+  initAuth,
+  logout,
+} from './services/googleAuth';
+import {
+  appendRecordsToCentralSheet,
+  CENTRAL_SPREADSHEET_ID,
+  deleteRecordFromCentralSheet,
+  fetchCentralRecords,
+  getConfiguredCollectorUrl,
+  postRecordToCollectorWebhook,
+  SheetsApiError,
+  updateRecordInCentralSheet,
+} from './services/googleSheets';
 import { Sidebar } from './components/Sidebar';
 import { Header } from './components/Header';
+import { HeroHeaderBanner } from './components/HeroHeaderBanner';
 import { WorkspaceBar } from './components/WorkspaceBar';
 import { DashboardView } from './components/DashboardView';
-import { ScreeningWizard } from './components/ScreeningWizard';
+import { SaveRecordOutcome, ScreeningWizard } from './components/ScreeningWizard';
 import { RecordsView } from './components/RecordsView';
 import { SettingsAndDocsView } from './components/SettingsAndDocsView';
 import { PrintableReport } from './components/PrintableReport';
+import { Footer } from './components/Footer';
 
 const STORAGE_KEYS = {
   RECORDS: 'jaisai_real_records_v1',
@@ -98,6 +118,19 @@ export default function App() {
     }
   });
 
+  // Google Workspace Auth & Central Sheet Sync State
+  const [googleUser, setGoogleUser] = useState<User | null>(null);
+  const [accessToken, setAccessToken] = useState<string | null>(null);
+  const [isLoggingIn, setIsLoggingIn] = useState<boolean>(false);
+  const [isSyncingSheet, setIsSyncingSheet] = useState<boolean>(false);
+  const [lastSheetSyncTime, setLastSheetSyncTime] = useState<string | null>(null);
+  const [sheetError, setSheetError] = useState<string | null>(null);
+  const [sheetRecordIds, setSheetRecordIds] = useState<Set<string>>(new Set());
+  const [confirmBulkSyncOpen, setConfirmBulkSyncOpen] = useState<boolean>(false);
+
+  const collectorUrl = useMemo(() => getConfiguredCollectorUrl(), []);
+  const isSheetConnected = Boolean(accessToken);
+
   // Track IDs created during current browser session so Viewer can see only their own
   const [sessionRecordIds, setSessionRecordIds] = useState<string[]>([]);
   const [editingRecord, setEditingRecord] = useState<ScreeningRecord | null>(
@@ -106,7 +139,99 @@ export default function App() {
   const [wizardKey, setWizardKey] = useState<number>(0);
   const [printTarget, setPrintTarget] = useState<ScreeningRecord | null>(null);
 
-  // Automatic local snapshot persistence on changes (Demo Mode only)
+  const unsyncedLocalRecords = useMemo(() => {
+    if (!isSheetConnected) return [];
+    return records.filter((r) => !r.isDemoData && !sheetRecordIds.has(r.id));
+  }, [isSheetConnected, records, sheetRecordIds]);
+
+  const handleSheetFailure = useCallback((err: unknown) => {
+    if (err instanceof SheetsApiError && err.status === 401) {
+      clearCachedToken();
+      setAccessToken(null);
+      setSheetError(err.message);
+      return;
+    }
+    const msg =
+      err instanceof Error
+        ? err.message
+        : 'ไม่สามารถเชื่อมต่อ Google Sheets ได้ในขณะนี้';
+    setSheetError(msg);
+  }, []);
+
+  const syncFromCentralSheet = useCallback(
+    async (tokenOverride?: string) => {
+      const token = tokenOverride || (await getAccessToken()) || accessToken;
+      if (!token) return;
+
+      setIsSyncingSheet(true);
+      setSheetError(null);
+      try {
+        const { records: remoteRecords } = await fetchCentralRecords(token);
+        const remoteIds = new Set(remoteRecords.map((r) => r.id));
+        setSheetRecordIds(remoteIds);
+
+        setRecords((prevLocal) => {
+          const localOnly = prevLocal.filter(
+            (r) => !remoteIds.has(r.id) && !r.isDemoData
+          );
+          const merged = [...remoteRecords, ...localOnly].sort((a, b) =>
+            b.createdAt.localeCompare(a.createdAt)
+          );
+          return merged;
+        });
+
+        setLastSheetSyncTime(formatTimeNow());
+      } catch (err) {
+        handleSheetFailure(err);
+      } finally {
+        setIsSyncingSheet(false);
+      }
+    },
+    [accessToken, handleSheetFailure]
+  );
+
+  // Initialize Firebase Auth listener (token stays strictly in memory)
+  useEffect(() => {
+    const unsubscribe = initAuth(
+      (user, token) => {
+        setGoogleUser(user);
+        setAccessToken(token);
+        void syncFromCentralSheet(token);
+      },
+      (user) => {
+        setGoogleUser(user);
+        setAccessToken(null);
+      }
+    );
+    return () => unsubscribe();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleGoogleSignIn = async () => {
+    setIsLoggingIn(true);
+    setSheetError(null);
+    try {
+      const { user, accessToken: token } = await googleSignIn();
+      setGoogleUser(user);
+      setAccessToken(token);
+      await syncFromCentralSheet(token);
+    } catch (err) {
+      handleSheetFailure(err);
+    } finally {
+      setIsLoggingIn(false);
+    }
+  };
+
+  const handleGoogleLogout = async () => {
+    await logout();
+    setGoogleUser(null);
+    setAccessToken(null);
+    setSheetRecordIds(new Set());
+    setLastSheetSyncTime(null);
+    setSheetError(null);
+  };
+
+  // Automatic local snapshot backup on changes
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEYS.RECORDS, JSON.stringify(records));
@@ -135,7 +260,10 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleSaveRecord = (record: ScreeningRecord, isEdit: boolean) => {
+  const handleSaveRecord = async (
+    record: ScreeningRecord,
+    isEdit: boolean
+  ): Promise<SaveRecordOutcome> => {
     if (isEdit) {
       setRecords((prev) =>
         prev.map((r) => (r.id === record.id ? record : r))
@@ -144,6 +272,107 @@ export default function App() {
     } else {
       setRecords((prev) => [record, ...prev]);
       setSessionRecordIds((prev) => [record.id, ...prev]);
+    }
+
+    const token = (await getAccessToken()) || accessToken;
+    if (token) {
+      setIsSyncingSheet(true);
+      setSheetError(null);
+      try {
+        if (isEdit) {
+          await updateRecordInCentralSheet(token, record);
+        } else {
+          await appendRecordsToCentralSheet(token, [record]);
+        }
+        setSheetRecordIds((prev) => {
+          const next = new Set(prev);
+          next.add(record.id);
+          return next;
+        });
+        setLastSheetSyncTime(formatTimeNow());
+        return { syncedToSheet: true };
+      } catch (err) {
+        handleSheetFailure(err);
+        return {
+          syncedToSheet: false,
+          error:
+            err instanceof Error ? err.message : 'ไม่สามารถส่งข้อมูลเข้า Google Sheet ได้',
+        };
+      } finally {
+        setIsSyncingSheet(false);
+      }
+    }
+
+    if (!isEdit && collectorUrl) {
+      try {
+        await postRecordToCollectorWebhook(collectorUrl, record);
+        return { syncedToSheet: true, viaCollector: true };
+      } catch (err) {
+        return {
+          syncedToSheet: false,
+          error:
+            err instanceof Error
+              ? err.message
+              : 'ไม่สามารถส่งข้อมูลผ่านตัวรับข้อมูลส่วนกลางได้',
+        };
+      }
+    }
+
+    return { syncedToSheet: false };
+  };
+
+  const handleUploadSingleRecord = async (
+    record: ScreeningRecord
+  ): Promise<SaveRecordOutcome> => {
+    const token = (await getAccessToken()) || accessToken;
+    if (!token) {
+      return {
+        syncedToSheet: false,
+        error: 'กรุณาเข้าสู่ระบบด้วย Google ก่อนส่งข้อมูล',
+      };
+    }
+
+    setIsSyncingSheet(true);
+    setSheetError(null);
+    try {
+      await appendRecordsToCentralSheet(token, [record]);
+      setSheetRecordIds((prev) => {
+        const next = new Set(prev);
+        next.add(record.id);
+        return next;
+      });
+      setLastSheetSyncTime(formatTimeNow());
+      return { syncedToSheet: true };
+    } catch (err) {
+      handleSheetFailure(err);
+      return {
+        syncedToSheet: false,
+        error:
+          err instanceof Error ? err.message : 'ไม่สามารถส่งข้อมูลเข้า Google Sheet ได้',
+      };
+    } finally {
+      setIsSyncingSheet(false);
+    }
+  };
+
+  const handleConfirmBulkSync = async () => {
+    const token = (await getAccessToken()) || accessToken;
+    if (!token || unsyncedLocalRecords.length === 0) {
+      setConfirmBulkSyncOpen(false);
+      return;
+    }
+
+    setIsSyncingSheet(true);
+    setSheetError(null);
+    try {
+      await appendRecordsToCentralSheet(token, unsyncedLocalRecords);
+      setConfirmBulkSyncOpen(false);
+      await syncFromCentralSheet(token);
+    } catch (err) {
+      handleSheetFailure(err);
+      setConfirmBulkSyncOpen(false);
+    } finally {
+      setIsSyncingSheet(false);
     }
   };
 
@@ -155,10 +384,31 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleDeleteRecord = (id: string) => {
+  const handleDeleteRecord = async (id: string) => {
     if (activeRole !== 'admin') return;
+    const existedInSheet = sheetRecordIds.has(id);
+
     setRecords((prev) => prev.filter((r) => r.id !== id));
     setSessionRecordIds((prev) => prev.filter((sid) => sid !== id));
+
+    const token = (await getAccessToken()) || accessToken;
+    if (token && existedInSheet) {
+      setIsSyncingSheet(true);
+      setSheetError(null);
+      try {
+        await deleteRecordFromCentralSheet(token, id);
+        setSheetRecordIds((prev) => {
+          const next = new Set(prev);
+          next.delete(id);
+          return next;
+        });
+        setLastSheetSyncTime(formatTimeNow());
+      } catch (err) {
+        handleSheetFailure(err);
+      } finally {
+        setIsSyncingSheet(false);
+      }
+    }
   };
 
   const handlePrintRecord = (record: ScreeningRecord) => {
@@ -218,6 +468,8 @@ export default function App() {
           isStudentKioskMode={isStudentKioskMode}
         />
 
+        <HeroHeaderBanner isStudentKioskMode={isStudentKioskMode} />
+
         <WorkspaceBar
           activeRole={activeRole}
           onChangeRole={(role) => {
@@ -227,10 +479,20 @@ export default function App() {
               setEditingRecord(null);
             }
           }}
-          lastBackupTime={lastBackupTime}
           totalRecords={records.length}
-          onOpenSettings={() => setCurrentView('settings')}
           isStudentKioskMode={isStudentKioskMode}
+          isSheetConnected={isSheetConnected}
+          googleUserEmail={googleUser?.email || null}
+          isLoggingIn={isLoggingIn}
+          isSyncingSheet={isSyncingSheet}
+          lastSheetSyncTime={lastSheetSyncTime}
+          unsyncedCount={unsyncedLocalRecords.length}
+          sheetError={sheetError}
+          onGoogleSignIn={() => void handleGoogleSignIn()}
+          onGoogleLogout={() => void handleGoogleLogout()}
+          onRefreshFromSheet={() => void syncFromCentralSheet()}
+          onRequestSyncUnsynced={() => setConfirmBulkSyncOpen(true)}
+          onDismissSheetError={() => setSheetError(null)}
         />
 
         <main className="no-print flex-1">
@@ -244,6 +506,13 @@ export default function App() {
               onPrintRecord={handlePrintRecord}
               onExportCsv={() => handleExportCsv()}
               onLoadSampleData={() => setRecords(DEMO_RECORDS)}
+              isSheetConnected={isSheetConnected}
+              isLoggingIn={isLoggingIn}
+              isSyncingSheet={isSyncingSheet}
+              unsyncedCount={unsyncedLocalRecords.length}
+              onGoogleSignIn={() => void handleGoogleSignIn()}
+              onRefreshFromSheet={() => void syncFromCentralSheet()}
+              onRequestSyncUnsynced={() => setConfirmBulkSyncOpen(true)}
             />
           )}
 
@@ -262,6 +531,11 @@ export default function App() {
               onNavigateRecords={() => setCurrentView('records')}
               onOpenSettings={() => setCurrentView('settings')}
               isStudentKioskMode={isStudentKioskMode}
+              isSheetConnected={isSheetConnected}
+              hasCollectorConfigured={Boolean(collectorUrl)}
+              isLoggingIn={isLoggingIn}
+              onGoogleSignIn={() => void handleGoogleSignIn()}
+              onUploadSingleRecord={handleUploadSingleRecord}
             />
           )}
 
@@ -272,10 +546,18 @@ export default function App() {
               sessionRecordIds={sessionRecordIds}
               contacts={contacts}
               onEditRecord={handleEditRecord}
-              onDeleteRecord={handleDeleteRecord}
+              onDeleteRecord={(id) => void handleDeleteRecord(id)}
               onExportCsv={(filtered) => handleExportCsv(filtered)}
               onPrintRecord={handlePrintRecord}
               onStartNewScreening={handleStartNewScreening}
+              isSheetConnected={isSheetConnected}
+              isLoggingIn={isLoggingIn}
+              isSyncingSheet={isSyncingSheet}
+              sheetRecordIds={sheetRecordIds}
+              unsyncedCount={unsyncedLocalRecords.length}
+              onGoogleSignIn={() => void handleGoogleSignIn()}
+              onRefreshFromSheet={() => void syncFromCentralSheet()}
+              onRequestSyncUnsynced={() => setConfirmBulkSyncOpen(true)}
             />
           )}
 
@@ -294,24 +576,61 @@ export default function App() {
           )}
         </main>
 
-        <footer className="no-print border-t border-[#EDF1F7] bg-white mt-12">
-          <div className="px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-500">
-            <p>
-              ใจใส คัดกรอง · เครื่องมือคัดกรองสุขภาพจิตวัยรุ่นเบื้องต้น (PHQ-A &amp; ST-5) · ไม่ใช่เครื่องมือวินิจฉัยโรค
-            </p>
-            {!isStudentKioskMode && (
-              <div className="flex items-center gap-4">
+        <Footer
+          isStudentKioskMode={isStudentKioskMode}
+          onNavigate={(view) => {
+            setCurrentView(view);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onStartNewScreening={handleStartNewScreening}
+        />
+
+        {/* Bulk Sync Confirmation Dialog */}
+        {confirmBulkSyncOpen && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="bulk-sync-confirm-title"
+            className="no-print fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
+          >
+            <div className="bg-white border border-[#EDF1F7] rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl">
+              <h2
+                id="bulk-sync-confirm-title"
+                className="text-lg font-bold text-slate-900"
+              >
+                ยืนยันส่งข้อมูลในเครื่องขึ้น Google Sheet ส่วนกลาง
+              </h2>
+              <p className="text-sm text-slate-600 leading-relaxed">
+                ระบบจะอัปโหลดข้อมูลที่ยังไม่ได้ส่งจำนวน{' '}
+                <strong className="text-slate-900 tabular-nums">
+                  {unsyncedLocalRecords.length} รายการ
+                </strong>{' '}
+                เข้าไปต่อท้ายในสเปรดชีตส่วนกลาง Sheet ID:{' '}
+                <span className="font-mono-tabular text-xs">
+                  {CENTRAL_SPREADSHEET_ID}
+                </span>
+              </p>
+              <div className="flex items-center justify-end gap-2.5 pt-2">
                 <button
                   type="button"
-                  onClick={() => setCurrentView('settings')}
-                  className="hover:text-[#0066FF] underline underline-offset-2"
+                  disabled={isSyncingSheet}
+                  onClick={() => setConfirmBulkSyncOpen(false)}
+                  className="min-h-[42px] px-4 py-2 text-sm font-medium text-slate-700 border border-slate-300 rounded-xl hover:bg-slate-50"
                 >
-                  คู่มือการใช้งานและมาตรฐาน PDPA
+                  ยกเลิก
+                </button>
+                <button
+                  type="button"
+                  disabled={isSyncingSheet}
+                  onClick={() => void handleConfirmBulkSync()}
+                  className="min-h-[42px] px-4 py-2 text-sm font-semibold text-white bg-[#0066FF] hover:bg-[#0052CC] rounded-xl disabled:opacity-60"
+                >
+                  {isSyncingSheet ? 'กำลังอัปโหลด...' : 'ยืนยันส่งขึ้นส่วนกลาง'}
                 </button>
               </div>
-            )}
+            </div>
           </div>
-        </footer>
+        )}
 
         {/* Dedicated Print / PDF Report Container */}
         <PrintableReport record={printTarget} contacts={contacts} />

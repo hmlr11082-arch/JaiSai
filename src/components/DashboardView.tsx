@@ -7,6 +7,9 @@ import {
   ArrowRight,
   Lock,
   Printer,
+  RefreshCw,
+  UploadCloud,
+  ExternalLink,
 } from 'lucide-react';
 import {
   PHQALevelKey,
@@ -15,6 +18,11 @@ import {
   UserRole,
 } from '../types/screening';
 import { PHQA_RUBRIC, ST5_RUBRIC, formatThaiDate } from '../utils/scoring';
+import {
+  CENTRAL_SPREADSHEET_ID,
+  CENTRAL_SPREADSHEET_URL,
+} from '../services/googleSheets';
+import { GoogleSignInButton } from './GoogleSignInButton';
 
 const PHQA_SEVERITY_BARS: Record<PHQALevelKey, string> = {
   none: 'bg-gradient-to-r from-emerald-500 to-emerald-600',
@@ -40,6 +48,13 @@ interface DashboardViewProps {
   onPrintRecord: (record: ScreeningRecord) => void;
   onExportCsv: () => void;
   onLoadSampleData?: () => void;
+  isSheetConnected: boolean;
+  isLoggingIn: boolean;
+  isSyncingSheet: boolean;
+  unsyncedCount: number;
+  onGoogleSignIn: () => void;
+  onRefreshFromSheet: () => void;
+  onRequestSyncUnsynced: () => void;
 }
 
 const CARD_SURFACE =
@@ -54,6 +69,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onPrintRecord,
   onExportCsv,
   onLoadSampleData,
+  isSheetConnected,
+  isLoggingIn,
+  isSyncingSheet,
+  unsyncedCount,
+  onGoogleSignIn,
+  onRefreshFromSheet,
+  onRequestSyncUnsynced,
 }) => {
   // Viewer role MUST NOT see other people's health records
   if (activeRole === 'viewer') {
@@ -178,8 +200,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div className="space-y-1">
           <p className="text-xs font-medium text-slate-500 tabular-nums">
-            ข้อมูลจริงที่บันทึกในเครื่อง {totalCount - demoCount} รายการ
+            {isSheetConnected
+              ? `ฐานข้อมูลส่วนกลาง Google Sheet · รวม ${totalCount - demoCount} รายการ`
+              : `ข้อมูลที่บันทึกในเครื่อง ${totalCount - demoCount} รายการ`}
             {demoCount > 0 ? ` · ข้อมูลตัวอย่างสำหรับทดสอบ ${demoCount} รายการ` : ''}
+            {isSheetConnected && unsyncedCount > 0
+              ? ` · รอส่งขึ้นส่วนกลาง ${unsyncedCount} รายการ`
+              : ''}
           </p>
           <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 text-balance">
             ภาพรวมการคัดกรองสุขภาพจิตวัยรุ่น
@@ -187,6 +214,31 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          {isSheetConnected && (
+            <button
+              type="button"
+              onClick={onRefreshFromSheet}
+              disabled={isSyncingSheet}
+              className="min-h-[42px] px-4 py-2 text-sm font-medium text-[#0066FF] bg-[#EFF6FF] border border-[#DBEAFE] rounded-xl hover:bg-[#DBEAFE] disabled:opacity-50 inline-flex items-center gap-2 whitespace-nowrap"
+            >
+              <RefreshCw
+                className={`w-4 h-4 ${isSyncingSheet ? 'animate-spin' : ''}`}
+                aria-hidden="true"
+              />
+              <span>{isSyncingSheet ? 'กำลังดึงข้อมูล...' : 'ซิงก์ข้อมูลส่วนกลาง'}</span>
+            </button>
+          )}
+          {isSheetConnected && unsyncedCount > 0 && (
+            <button
+              type="button"
+              onClick={onRequestSyncUnsynced}
+              disabled={isSyncingSheet}
+              className="min-h-[42px] px-4 py-2 text-sm font-semibold text-amber-900 bg-amber-50 border border-amber-200 rounded-xl hover:bg-amber-100 inline-flex items-center gap-2 whitespace-nowrap"
+            >
+              <UploadCloud className="w-4 h-4" aria-hidden="true" />
+              <span>อัปโหลดข้อมูลค้างส่ง ({unsyncedCount})</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={onExportCsv}
@@ -207,15 +259,51 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
       </div>
 
+      {/* Central Google Sheets Connection Banner when not authenticated */}
+      {!isSheetConnected && (
+        <div className={`${CARD_SURFACE} p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4`}>
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-base font-bold text-slate-900">
+                เชื่อมต่อฐานข้อมูลส่วนกลาง (Google Sheets)
+              </h2>
+              <a
+                href={CENTRAL_SPREADSHEET_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-xs font-mono-tabular text-[#0066FF] hover:underline"
+              >
+                <span>Sheet ID: {CENTRAL_SPREADSHEET_ID}</span>
+                <ExternalLink className="w-3 h-3" aria-hidden="true" />
+              </a>
+            </div>
+            <p className="text-sm text-slate-600 leading-relaxed">
+              เข้าสู่ระบบด้วยบัญชี Google ที่มีสิทธิ์เข้าถึงสเปรดชีตส่วนกลาง เพื่อดึงข้อมูลผลการคัดกรองจากทุกเครื่องมารวมไว้ที่เดียวกันแบบเรียลไทม์
+            </p>
+          </div>
+          <div className="shrink-0">
+            <GoogleSignInButton
+              loading={isLoggingIn}
+              onClick={onGoogleSignIn}
+              label="Sign in with Google"
+            />
+          </div>
+        </div>
+      )}
+
       {/* Empty State Callout when no screening records exist yet */}
       {totalCount === 0 && (
         <div className={`${CARD_SURFACE} p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4`}>
           <div className="space-y-1.5">
             <h2 className="text-lg font-bold text-slate-900">
-              พร้อมเริ่มบันทึกข้อมูลจริง
+              {isSheetConnected
+                ? 'เชื่อมต่อ Google Sheet ส่วนกลางแล้ว — พร้อมบันทึกข้อมูลจริง'
+                : 'พร้อมเริ่มบันทึกข้อมูลจริง'}
             </h2>
             <p className="text-sm text-slate-500 leading-relaxed">
-              ขณะนี้ยังไม่มีข้อมูลการคัดกรอง กด “เริ่มบันทึกแบบคัดกรอง” เพื่อกรอกข้อมูลจริงของผู้รับการประเมิน หรือโหลดข้อมูลตัวอย่างเพื่อทดลองดูกราฟ
+              {isSheetConnected
+                ? 'ยังไม่มีข้อมูลการคัดกรองในสเปรดชีตส่วนกลาง กด “เริ่มบันทึกแบบคัดกรอง” เพื่อเพิ่มรายการแรกเข้าสู่ฐานข้อมูลรวม'
+                : 'ขณะนี้ยังไม่มีข้อมูลการคัดกรอง เชื่อมต่อ Google Sheet ด้านบนเพื่อดึงข้อมูลส่วนกลาง หรือกด “เริ่มบันทึกแบบคัดกรอง”'}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">

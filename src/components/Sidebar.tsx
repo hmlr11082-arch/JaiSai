@@ -4,9 +4,9 @@ import {
   ClipboardCheck,
   FileSpreadsheet,
   Settings,
-  ShieldCheck,
 } from 'lucide-react';
 import { AppView, UserRole } from '../types/screening';
+import { BrandEmblem } from './BrandEmblem';
 
 interface SidebarProps {
   currentView: AppView;
@@ -46,16 +46,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
       className="no-print hidden lg:flex lg:flex-col lg:w-60 lg:shrink-0 bg-white border-r border-[#EDF1F7] min-h-screen sticky top-0 h-screen"
     >
       {/* Brand Lockup */}
-      <div className="h-16 px-5 flex items-center border-b border-[#EDF1F7]">
+      <div className="h-16 px-5 flex items-center border-b border-[#EAD9C0]/80 bg-[#FFFDF9]">
         <button
           type="button"
-          onClick={() => onNavigate('dashboard')}
-          className="flex items-center gap-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0066FF] rounded-lg"
+          onClick={() => onNavigate(isStudentKioskMode ? 'screening' : 'dashboard')}
+          className="flex items-center gap-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6F88] rounded-lg"
         >
-          <span className="w-8 h-8 rounded-xl bg-[#0066FF] text-white flex items-center justify-center shrink-0">
-            <ShieldCheck className="w-4 h-4" aria-hidden="true" />
-          </span>
-          <span className="text-[17px] font-bold tracking-tight text-slate-900 whitespace-nowrap">
+          <BrandEmblem className="w-9 h-9 shrink-0" />
+          <span className="text-[17px] font-bold tracking-tight text-[#1E6F88] whitespace-nowrap">
             ใจใส คัดกรอง
           </span>
         </button>
