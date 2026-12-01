@@ -16,19 +16,26 @@ interface StudentQrCardProps {
 export const StudentQrCard: React.FC<StudentQrCardProps> = ({
   defaultOpen = true,
 }) => {
-  const getInitialStudentUrl = (): string => {
+  const isDevPreviewHost =
+    typeof window !== 'undefined' &&
+    window.location.hostname.startsWith('ais-dev-');
+
+  const getOriginUrl = (useCurrentOrigin: boolean): string => {
     if (typeof window === 'undefined') return '?mode=student';
     const hostname = window.location.hostname;
-    const shareOrigin = hostname.startsWith('ais-dev-')
-      ? `${window.location.protocol}//${hostname.replace(/^ais-dev-/, 'ais-pre-')}${
-          window.location.port ? `:${window.location.port}` : ''
-        }`
-      : window.location.origin;
-    return `${shareOrigin}${window.location.pathname}?mode=student`;
+    const origin =
+      !useCurrentOrigin && hostname.startsWith('ais-dev-')
+        ? `${window.location.protocol}//${hostname.replace(/^ais-dev-/, 'ais-pre-')}${
+            window.location.port ? `:${window.location.port}` : ''
+          }`
+        : window.location.origin;
+    return `${origin}${window.location.pathname}?mode=student`;
   };
 
   const [isOpen, setIsOpen] = useState<boolean>(defaultOpen);
-  const [targetUrl, setTargetUrl] = useState<string>(getInitialStudentUrl);
+  const [targetUrl, setTargetUrl] = useState<string>(() =>
+    getOriginUrl(isDevPreviewHost)
+  );
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [qrError, setQrError] = useState<string | null>(null);
   const [copied, setCopied] = useState<boolean>(false);
@@ -192,11 +199,21 @@ export const StudentQrCard: React.FC<StudentQrCardProps> = ({
 
               <button
                 type="button"
-                onClick={() => setTargetUrl(getInitialStudentUrl())}
+                onClick={() => setTargetUrl(getOriginUrl(true))}
                 className="min-h-[42px] px-3.5 py-2 text-xs font-medium text-slate-600 hover:text-slate-900 bg-[#F8FAFC] border border-[#EDF1F7] rounded-xl"
               >
-                รีเซ็ตลิงก์ปัจจุบัน
+                ใช้ลิงก์เซิร์ฟเวอร์นี้
               </button>
+
+              {isDevPreviewHost && (
+                <button
+                  type="button"
+                  onClick={() => setTargetUrl(getOriginUrl(false))}
+                  className="min-h-[42px] px-3.5 py-2 text-xs font-medium text-[#0044AA] bg-[#EFF6FF] border border-[#DBEAFE] hover:bg-[#DBEAFE] rounded-xl"
+                >
+                  ใช้ลิงก์ Shared App (สำหรับมือถือภายนอก)
+                </button>
+              )}
             </div>
           </div>
         </div>

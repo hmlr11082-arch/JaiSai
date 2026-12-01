@@ -199,6 +199,7 @@ export const ScreeningWizard: React.FC<ScreeningWizardProps> = ({
       setValidationError(
         `กรุณาเลือกคำตอบแบบประเมิน PHQ-A ให้ครบทุกข้อก่อนดำเนินการต่อ (ยังไม่ได้ตอบข้อที่ ${completeness.missingPhqA.join(', ')})`
       );
+      window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
     setValidationError(null);
@@ -211,6 +212,7 @@ export const ScreeningWizard: React.FC<ScreeningWizardProps> = ({
       setValidationError(
         `กรุณาเลือกคำตอบแบบประเมิน ST-5 ให้ครบทุกข้อก่อนดำเนินการต่อ (ยังไม่ได้ตอบข้อที่ ${completeness.missingSt5.join(', ')})`
       );
+      window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
     setValidationError(null);
@@ -233,6 +235,15 @@ export const ScreeningWizard: React.FC<ScreeningWizardProps> = ({
   };
 
   const handleConfirmAndSave = async () => {
+    if (!generalInfo.participantCode.trim()) {
+      setValidationError(
+        'กรุณาระบุชื่อ–นามสกุลผู้รับการประเมินในขั้นตอนที่ 1 ก่อนส่งข้อมูล'
+      );
+      setStep('general');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
     const check = validateCompleteness(phqAAnswers, st5Answers);
     if (!check.isComplete) {
       const parts: string[] = [];
@@ -243,8 +254,9 @@ export const ScreeningWizard: React.FC<ScreeningWizardProps> = ({
         parts.push(`ST-5 ข้อที่ ${check.missingSt5.join(', ')}`);
       }
       setValidationError(
-        `ยังตอบแบบประเมินไม่ครบ จึงยังไม่สามารถสรุปผลคะแนนสมบูรณ์ได้ กรุณาตอบเพิ่มเติม: ${parts.join(' และ ')}`
+        `ยังตอบแบบประเมินไม่ครบ กรุณาตอบเพิ่มเติม: ${parts.join(' และ ')}`
       );
+      window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
 
@@ -644,6 +656,7 @@ export const ScreeningWizard: React.FC<ScreeningWizardProps> = ({
                   setValidationError(
                     'กรุณาระบุชื่อ–นามสกุลผู้รับการประเมินก่อนดำเนินการต่อ'
                   );
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
                   return;
                 }
                 handleGoToStep('phqa');
@@ -902,6 +915,15 @@ export const ScreeningWizard: React.FC<ScreeningWizardProps> = ({
               </button>
             )}
           </div>
+          {validationError && (
+            <div
+              role="alert"
+              className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs sm:text-sm text-amber-950 flex items-center gap-2"
+            >
+              <AlertCircle className="w-4 h-4 text-amber-700 shrink-0" aria-hidden="true" />
+              <span>{validationError}</span>
+            </div>
+          )}
         </section>
       )}
 
@@ -1141,11 +1163,23 @@ export const ScreeningWizard: React.FC<ScreeningWizardProps> = ({
                 <span>ส่งข้อมูลเข้าสู่ฐานข้อมูลส่วนกลางเรียบร้อยแล้ว</span>
               </div>
             ) : (
-              <div className="rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] px-4 py-3 text-xs sm:text-sm text-slate-700 flex items-center gap-2">
-                <Check className="w-4 h-4 text-[#0066FF] shrink-0" aria-hidden="true" />
-                <span>
-                  บันทึกข้อมูลแบบคัดกรองเรียบร้อยแล้ว
-                </span>
+              <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs sm:text-sm text-amber-950 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 text-amber-700 shrink-0" aria-hidden="true" />
+                  <span>
+                    {saveOutcome?.error
+                      ? `ไม่สามารถส่งเข้าเซิร์ฟเวอร์ส่วนกลางได้ในขณะนี้: ${saveOutcome.error} (สำรองข้อมูลไว้ในเครื่องแล้ว)`
+                      : 'ยังไม่ได้ซิงค์เข้าเซิร์ฟเวอร์ส่วนกลาง (สำรองข้อมูลไว้ในเครื่องแล้ว)'}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  disabled={isSubmitting}
+                  onClick={() => void executeSave(savedRecord)}
+                  className="min-h-[36px] px-3.5 py-1.5 text-xs font-semibold text-white bg-[#0066FF] hover:bg-[#0052CC] rounded-lg disabled:opacity-60"
+                >
+                  {isSubmitting ? 'กำลังส่ง...' : 'ลองส่งเข้าส่วนกลางอีกครั้ง'}
+                </button>
               </div>
             )}
 

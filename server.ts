@@ -1,8 +1,10 @@
 import express from 'express';
+import http from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer as createViteServer } from 'vite';
+import { WebSocketServer, WebSocket } from 'ws';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -362,6 +364,100 @@ async function startServer() {
   await ensureDbFile();
 
   const app = express();
+  const server = http.createServer(app);
+  const wss = new WebSocketServer({ server, path: '/ws' });
+
+  type ClientScope = 'staff' | 'student';
+  interface TrackedSocket extends WebSocket {
+    isAlive?: boolean;
+    scope?: ClientScope;
+  }
+
+  function sendJson(ws: WebSocket, payload: unknown) {
+    if (ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify(payload));
+    }
+  }
+
+  function broadcastEvent(
+    payload: unknown,
+    targetScope: ClientScope | 'all' = 'staff'
+  ) {
+    const serialized = JSON.stringify(payload);
+    for (const client of wss.clients) {
+      const tracked = client as TrackedSocket;
+      if (tracked.readyState !== WebSocket.OPEN) continue;
+      if (targetScope !== 'all' && tracked.scope !== targetScope) continue;
+      tracked.send(serialized);
+    }
+  }
+
+  wss.on('connection', async (ws, req) => {
+    const tracked = ws as TrackedSocket;
+    tracked.isAlive = true;
+
+    let scope: ClientScope = 'staff';
+    try {
+      const reqUrl = new URL(req.url || '/ws', 'http://localhost');
+      scope = reqUrl.searchParams.get('scope') === 'student' ? 'student' : 'staff';
+    } catch {
+      scope = 'staff';
+    }
+    tracked.scope = scope;
+
+    tracked.on('pong', () => {
+      tracked.isAlive = true;
+    });
+
+    try {
+      const db = await ensureDbFile();
+      if (scope === 'staff') {
+        const sorted = [...db.records].sort((a, b) =>
+          b.createdAt.localeCompare(a.createdAt)
+        );
+        sendJson(tracked, {
+          type: 'init',
+          records: sorted,
+          contacts: db.contacts,
+        });
+      } else {
+        sendJson(tracked, {
+          type: 'init',
+          contacts: db.contacts,
+        });
+      }
+    } catch {
+      // Initial sync errors handled by client fetch fallback
+    }
+  });
+
+  const heartbeatInterval = setInterval(() => {
+    for (const client of wss.clients) {
+      const tracked = client as TrackedSocket;
+      if (tracked.isAlive === false) {
+        tracked.terminate();
+        continue;
+      }
+      tracked.isAlive = false;
+      tracked.ping();
+    }
+  }, 25000);
+
+  wss.on('close', () => {
+    clearInterval(heartbeatInterval);
+  });
+
+  app.use('/api', (req, res, next) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept');
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
+    next();
+  });
+
   app.use(express.json({ limit: '1mb' }));
 
   app.get('/api/health', (_req, res) => {
@@ -411,6 +507,7 @@ async function startServer() {
         }
       });
 
+      broadcastEvent({ type: 'screening:created', record }, 'staff');
       res.status(201).json({ record });
     } catch {
       res.status(500).json({ error: 'ไม่สามารถบันทึกข้อมูลเข้าสู่ระบบส่วนกลางได้' });
@@ -453,6 +550,7 @@ async function startServer() {
         }
         return record;
       });
+      broadcastEvent({ type: 'screening:updated', record: updated }, 'staff');
       res.json({ record: updated });
     } catch {
       res.status(500).json({ error: 'ไม่สามารถอัปเดตข้อมูลในระบบส่วนกลางได้' });
@@ -469,6 +567,7 @@ async function startServer() {
       await enqueueDbMutation((db) => {
         db.records = db.records.filter((r) => r.id !== targetId);
       });
+      broadcastEvent({ type: 'screening:deleted', id: targetId }, 'staff');
       res.json({ ok: true });
     } catch {
       res.status(500).json({ error: 'ไม่สามารถลบข้อมูลในระบบส่วนกลางได้' });
@@ -514,6 +613,7 @@ async function startServer() {
       await enqueueDbMutation((db) => {
         db.records = sanitizedRecords;
       });
+      broadcastEvent({ type: 'screenings:replaced', records: sanitizedRecords }, 'staff');
       res.json({ records: sanitizedRecords });
     } catch {
       res.status(500).json({ error: 'ไม่สามารถอัปเดตชุดข้อมูลส่วนกลางได้' });
@@ -557,6 +657,7 @@ async function startServer() {
       await enqueueDbMutation((db) => {
         db.contacts = contacts;
       });
+      broadcastEvent({ type: 'contacts:updated', contacts }, 'all');
       res.json({ contacts });
     } catch {
       res.status(500).json({ error: 'ไม่สามารถบันทึกช่องทางติดต่อฉุกเฉินได้' });
@@ -565,7 +666,10 @@ async function startServer() {
 
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: process.env.DISABLE_HMR !== 'true',
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);
@@ -577,7 +681,7 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  server.listen(PORT, '0.0.0.0', () => {
     console.log(`Server listening on http://0.0.0.0:${PORT}`);
   });
 }

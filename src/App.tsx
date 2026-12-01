@@ -15,11 +15,10 @@ import { DEFAULT_EMERGENCY_CONTACTS, DEMO_RECORDS } from './data/demoData';
 import { exportBackupSnapshot, exportRecordsToCsv } from './utils/export';
 import {
   deleteCentralScreening,
-  fetchCentralContacts,
-  fetchCentralScreenings,
   replaceCentralScreenings,
   saveCentralContacts,
   saveCentralScreening,
+  subscribeCentralRealtime,
 } from './services/centralApi';
 import { Sidebar } from './components/Sidebar';
 import { Header } from './components/Header';
@@ -34,6 +33,7 @@ import { Footer } from './components/Footer';
 
 const STORAGE_KEYS = {
   RECORDS: 'jaisai_real_records_v1',
+  PENDING_IDS: 'jaisai_pending_sync_ids_v1',
   CONTACTS: 'jaisai_real_contacts_v1',
   BACKUP_TS: 'jaisai_real_backup_ts_v1',
   ROLE: 'jaisai_real_role_v1',
@@ -93,6 +93,42 @@ function checkIsStudentKioskMode(): boolean {
   }
 }
 
+function loadPendingIds(): string[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.PENDING_IDS);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((id): id is string => typeof id === 'string')
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function savePendingIds(ids: string[]): void {
+  try {
+    localStorage.setItem(STORAGE_KEYS.PENDING_IDS, JSON.stringify(ids));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function sortRecordsDesc(list: ScreeningRecord[]): ScreeningRecord[] {
+  return [...list].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+function upsertRecord(
+  list: ScreeningRecord[],
+  record: ScreeningRecord
+): ScreeningRecord[] {
+  const exists = list.some((r) => r.id === record.id);
+  const next = exists
+    ? list.map((r) => (r.id === record.id ? record : r))
+    : [record, ...list];
+  return sortRecordsDesc(next);
+}
+
 export default function App() {
   const [isStudentKioskMode] = useState<boolean>(checkIsStudentKioskMode);
   const [currentView, setCurrentView] = useState<AppView>(() =>
@@ -121,47 +157,72 @@ export default function App() {
   const [wizardKey, setWizardKey] = useState<number>(0);
   const [printTarget, setPrintTarget] = useState<ScreeningRecord | null>(null);
 
-  // Load central records & contacts automatically on mount (student QR mode skips reading records)
+  const realtimeScope: 'staff' | 'student' =
+    isStudentKioskMode || activeRole === 'viewer' ? 'student' : 'staff';
+
+  // Subscribe to real-time central server state (WebSocket + reconnect HTTP reconciliation)
   useEffect(() => {
-    let active = true;
+    const flushPendingRecords = async (localRecords: ScreeningRecord[]) => {
+      const pendingIds = loadPendingIds();
+      if (pendingIds.length === 0) return;
 
-    const loadCentralData = async () => {
-      const [remoteContacts, remoteRecords] = await Promise.all([
-        fetchCentralContacts(),
-        isStudentKioskMode ? Promise.resolve(null) : fetchCentralScreenings(),
-      ]);
-
-      if (!active) return;
-
-      if (remoteContacts) {
-        setContacts(remoteContacts);
-        setCentralConnected(true);
+      const remaining: string[] = [];
+      for (const pid of pendingIds) {
+        const match = localRecords.find((r) => r.id === pid);
+        if (!match) continue;
+        const res = await saveCentralScreening(match, false);
+        if (!res.ok) {
+          remaining.push(pid);
+        }
       }
+      savePendingIds(remaining);
+    };
 
-      if (remoteRecords) {
-        setCentralConnected(true);
-        setRecords((prevLocal) => {
-          const remoteIds = new Set(remoteRecords.map((r) => r.id));
-          const localUnsynced = prevLocal.filter(
-            (r) => !remoteIds.has(r.id) && !r.isDemoData
-          );
-          if (localUnsynced.length > 0) {
-            for (const rec of localUnsynced) {
-              void saveCentralScreening(rec, false);
+    const unsubscribe = subscribeCentralRealtime({
+      scope: realtimeScope,
+      onConnectionChange: (connected) => {
+        setCentralConnected(connected);
+      },
+      onContacts: (nextContacts) => {
+        if (nextContacts.length > 0) {
+          setContacts(nextContacts);
+        }
+      },
+      onInit: ({ records: remoteRecords, contacts: remoteContacts }) => {
+        if (remoteContacts && remoteContacts.length > 0) {
+          setContacts(remoteContacts);
+        }
+        if (remoteRecords) {
+          setRecords((prevLocal) => {
+            const pendingSet = new Set(loadPendingIds());
+            const remoteIds = new Set(remoteRecords.map((r) => r.id));
+            const stillPending = prevLocal.filter(
+              (r) => pendingSet.has(r.id) && !remoteIds.has(r.id)
+            );
+            if (stillPending.length > 0) {
+              void flushPendingRecords(prevLocal);
             }
-          }
-          return [...remoteRecords, ...localUnsynced].sort((a, b) =>
-            b.createdAt.localeCompare(a.createdAt)
-          );
-        });
-      }
-    };
+            return sortRecordsDesc([...remoteRecords, ...stillPending]);
+          });
+        }
+      },
+      onCreated: (record) => {
+        setRecords((prev) => upsertRecord(prev, record));
+      },
+      onUpdated: (record) => {
+        setRecords((prev) => upsertRecord(prev, record));
+      },
+      onDeleted: (id) => {
+        setRecords((prev) => prev.filter((r) => r.id !== id));
+        setSessionRecordIds((prev) => prev.filter((sid) => sid !== id));
+      },
+      onReplaced: (nextRecords) => {
+        setRecords(sortRecordsDesc(nextRecords));
+      },
+    });
 
-    void loadCentralData();
-    return () => {
-      active = false;
-    };
-  }, [isStudentKioskMode]);
+    return unsubscribe;
+  }, [realtimeScope]);
 
   // Automatic local snapshot backup on changes
   useEffect(() => {
@@ -201,17 +262,25 @@ export default function App() {
 
     if (res.ok) {
       setCentralConnected(true);
+      savePendingIds(loadPendingIds().filter((id) => id !== saved.id));
+    } else {
+      const pending = loadPendingIds();
+      if (!pending.includes(saved.id)) {
+        savePendingIds([...pending, saved.id]);
+      }
     }
 
     if (isEdit) {
-      setRecords((prev) => prev.map((r) => (r.id === saved.id ? saved : r)));
+      setRecords((prev) => upsertRecord(prev, saved));
       setEditingRecord(null);
     } else {
-      setRecords((prev) => [saved, ...prev]);
-      setSessionRecordIds((prev) => [saved.id, ...prev]);
+      setRecords((prev) => upsertRecord(prev, saved));
+      setSessionRecordIds((prev) =>
+        prev.includes(saved.id) ? prev : [saved.id, ...prev]
+      );
     }
 
-    return { syncedToCentral: res.ok };
+    return { syncedToCentral: res.ok, error: res.error };
   };
 
   const handleEditRecord = (record: ScreeningRecord) => {
@@ -224,6 +293,7 @@ export default function App() {
 
   const handleDeleteRecord = async (id: string) => {
     if (activeRole !== 'admin') return;
+    savePendingIds(loadPendingIds().filter((pid) => pid !== id));
     setRecords((prev) => prev.filter((r) => r.id !== id));
     setSessionRecordIds((prev) => prev.filter((sid) => sid !== id));
     await deleteCentralScreening(id);
