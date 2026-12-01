@@ -12,9 +12,6 @@ import {
   Lock,
   CheckCircle2,
   AlertTriangle,
-  ExternalLink,
-  Copy,
-  Check,
 } from 'lucide-react';
 import {
   BackupSnapshot,
@@ -22,10 +19,6 @@ import {
   ScreeningRecord,
   UserRole,
 } from '../types/screening';
-import {
-  CENTRAL_SPREADSHEET_ID,
-  CENTRAL_SPREADSHEET_URL,
-} from '../services/googleSheets';
 
 interface SettingsAndDocsViewProps {
   activeRole: UserRole;
@@ -65,7 +58,6 @@ export const SettingsAndDocsView: React.FC<SettingsAndDocsViewProps> = ({
   const [newHours, setNewHours] = useState('');
   const [newNotes, setNewNotes] = useState('');
   const [newVerified, setNewVerified] = useState(false);
-  const [copiedScript, setCopiedScript] = useState(false);
 
   const isAdmin = activeRole === 'admin';
 
@@ -149,7 +141,7 @@ export const SettingsAndDocsView: React.FC<SettingsAndDocsViewProps> = ({
           การตั้งค่าระบบ ความปลอดภัย และคู่มือการใช้งาน
         </h1>
         <p className="text-sm text-slate-600">
-          จัดการช่องทางติดต่อฉุกเฉินในพื้นที่ ระบบสำรองข้อมูลอัตโนมัติในเบราว์เซอร์ คู่มือผู้ใช้งาน และแนวทางพัฒนาตามมาตรฐาน PDPA
+          จัดการช่องทางติดต่อฉุกเฉินในพื้นที่ ระบบจัดเก็บข้อมูลส่วนกลางบน Google Cloud คู่มือผู้ใช้งาน และแนวทางพัฒนาตามมาตรฐาน PDPA
         </p>
       </div>
 
@@ -407,84 +399,24 @@ export const SettingsAndDocsView: React.FC<SettingsAndDocsViewProps> = ({
           <div className="bg-[#EFF6FF] border border-[#DBEAFE] rounded-2xl p-6 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-base font-bold text-slate-900">
-                ฐานข้อมูลส่วนกลาง (Google Sheets) และสำรองข้อมูลในเครื่อง
+                ฐานข้อมูลส่วนกลางบน Google Cloud (อัตโนมัติ ไม่ต้องล็อกอิน)
               </h2>
-              <a
-                href={CENTRAL_SPREADSHEET_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0066FF] hover:underline font-mono-tabular"
-              >
-                <span>เปิด Google Sheet: {CENTRAL_SPREADSHEET_ID}</span>
-                <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-              </a>
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg">
+                <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                เชื่อมต่อส่วนกลางอัตโนมัติ
+              </span>
             </div>
             <ul className="list-disc pl-5 text-sm text-slate-700 space-y-1 leading-relaxed">
               <li>
-                ระบบเชื่อมข้อมูลทั้งหมดไปรวมไว้ที่ส่วนกลาง{' '}
-                <strong className="font-mono-tabular">
-                  Sheet ID: {CENTRAL_SPREADSHEET_ID}
-                </strong>{' '}
-                เมื่อเข้าสู่ระบบด้วยบัญชี Google ที่มีสิทธิ์เข้าถึงสเปรดชีตนี้
+                ข้อมูลการคัดกรองทั้งหมดจากทุกเครื่อง รวมถึงแบบประเมินที่นักเรียนส่งผ่าน QR Code จะถูกบันทึกและซิงค์เข้าฐานข้อมูลส่วนกลางบนเซิร์ฟเวอร์ Google Cloud โดยอัตโนมัติทันที โดยไม่ต้องกดเชื่อมต่อหรือเข้าสู่ระบบ Google
               </li>
               <li>
-                ข้อมูลที่กรอกบนเครื่องจะถูกสำรองในเบราว์เซอร์ควบคู่ไปด้วยเพื่อป้องกันข้อมูลสูญหายหากอินเทอร์เน็ตขัดข้อง และสามารถกดส่งขึ้น Sheet ส่วนกลางย้อนหลังได้
+                ระบบยังจัดเก็บสำรองไว้ในเบราว์เซอร์ควบคู่ไปด้วยเพื่อป้องกันข้อมูลสูญหายหากอินเทอร์เน็ตขัดข้อง
               </li>
               <li>
                 แนะนำให้กด <strong>“ดาวน์โหลดไฟล์สำรอง (.json)”</strong> หรือส่งออก CSV เก็บไว้เป็นระยะเพื่อความปลอดภัย
               </li>
             </ul>
-          </div>
-
-          <div className="bg-white border border-[#EDF1F7] rounded-2xl p-6 space-y-4">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="space-y-1 max-w-3xl">
-                <h3 className="text-base font-bold text-slate-900">
-                  แนวทางรับข้อมูลจากมือถือของนักเรียนทุกเครื่องโดยไม่ต้องล็อกอิน Google (ทางเลือกเสริม)
-                </h3>
-                <p className="text-sm text-slate-600 leading-relaxed">
-                  กรณีต้องการให้นักเรียนสแกน QR Code จากมือถือส่วนตัวแล้วส่งผลตรงเข้า Google Sheet ส่วนกลางทันทีโดยไม่ต้องใช้บัญชี Google สามารถสร้าง Web App ด้วย Google Apps Script ในสเปรดชีตปลายทางแล้วนำ URL มาตั้งค่าในตัวแปร <code className="font-mono-tabular text-xs bg-slate-100 px-1.5 py-0.5 rounded">VITE_CENTRAL_COLLECTOR_URL</code>
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={async () => {
-                  const code = `function doPost(e) {\n  var body = JSON.parse(e.postData.contents);\n  var ss = SpreadsheetApp.openById('${CENTRAL_SPREADSHEET_ID}');\n  var sheet = ss.getSheets()[0];\n  if (sheet.getLastRow() === 0 && body.headers) {\n    sheet.appendRow(body.headers);\n  }\n  if (body.row) {\n    sheet.appendRow(body.row);\n  }\n  return ContentService.createTextOutput('OK');\n}`;
-                  try {
-                    await navigator.clipboard.writeText(code);
-                    setCopiedScript(true);
-                    setTimeout(() => setCopiedScript(false), 2000);
-                  } catch {
-                    // ignore clipboard error
-                  }
-                }}
-                className="min-h-[38px] px-3 py-1.5 text-xs font-semibold text-slate-700 bg-[#F8FAFC] border border-[#E2E8F0] hover:bg-slate-100 rounded-xl inline-flex items-center gap-1.5 shrink-0"
-              >
-                {copiedScript ? (
-                  <>
-                    <Check className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
-                    <span>คัดลอกโค้ดแล้ว</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>คัดลอกโค้ด Apps Script</span>
-                  </>
-                )}
-              </button>
-            </div>
-            <pre className="rounded-xl bg-slate-900 text-slate-100 p-4 text-xs font-mono-tabular overflow-x-auto">{`function doPost(e) {
-  var body = JSON.parse(e.postData.contents);
-  var ss = SpreadsheetApp.openById('${CENTRAL_SPREADSHEET_ID}');
-  var sheet = ss.getSheets()[0];
-  if (sheet.getLastRow() === 0 && body.headers) {
-    sheet.appendRow(body.headers);
-  }
-  if (body.row) {
-    sheet.appendRow(body.row);
-  }
-  return ContentService.createTextOutput('OK');
-}`}</pre>
           </div>
 
           <div className="bg-white border border-[#EDF1F7] rounded-2xl p-6 space-y-5">
@@ -569,10 +501,9 @@ export const SettingsAndDocsView: React.FC<SettingsAndDocsViewProps> = ({
                 1. สำหรับวัยรุ่น / ผู้รับการประเมิน
               </h3>
               <ul className="list-disc pl-4 text-xs sm:text-sm text-slate-600 space-y-1.5 leading-relaxed">
-                <li>อ่านคำชี้แจงเรื่องความเป็นส่วนตัวและกด “รับทราบและเริ่มทำแบบคัดกรอง”</li>
-                <li>สามารถกด “สุ่มรหัสแทนชื่อจริง” และข้ามช่องโรงเรียน/อายุได้</li>
+                <li>สแกน QR Code หรือเปิดหน้า “ทำแบบประเมิน” และกรอกข้อมูลทั่วไปของผู้รับการประเมิน</li>
                 <li>ตอบคำถาม PHQ-A (9 ข้อ) และ ST-5 (5 ข้อ) ให้ครบทุกข้อ</li>
-                <li>ตรวจทานคำตอบในขั้นตอนที่ 4 แล้วกดยืนยันเพื่อดูผลและพิมพ์ PDF</li>
+                <li>กดปุ่ม “ส่งข้อมูลแบบคัดกรอง” เพื่อส่งผลเข้าสู่ฐานข้อมูลส่วนกลางทันที</li>
               </ul>
             </div>
 
@@ -666,7 +597,7 @@ export const SettingsAndDocsView: React.FC<SettingsAndDocsViewProps> = ({
                     <strong>ฐานข้อมูลกลาง (Managed PostgreSQL / Cloud SQL):</strong> แทนที่ LocalStorage ด้วย PostgreSQL ที่มี Parameterized Queries (Prisma/Drizzle) และ Row-Level Security แยกตามสถานศึกษา
                   </li>
                   <li>
-                    <strong>ระบบยืนยันตัวตนและสิทธิ์ (OIDC / Firebase Auth + Server RBAC):</strong> ใช้ Session Cookies (`HttpOnly; Secure; SameSite=None`) หรือ Token ตรวจสิทธิ์ฝั่งเซิร์ฟเวอร์ทุกคำขอ API
+                    <strong>ระบบยืนยันตัวตนและสิทธิ์ (OIDC / Server RBAC):</strong> ใช้ Session Cookies (`HttpOnly; Secure; SameSite=None`) หรือ Token ตรวจสิทธิ์ฝั่งเซิร์ฟเวอร์ทุกคำขอ API สำหรับเจ้าหน้าที่
                   </li>
                   <li>
                     <strong>Audit Trail:</strong> บันทึกเหตุการณ์การเข้าดู แก้ไข ลบ และส่งออกข้อมูล (ใคร ทำอะไร เมื่อใด) โดยไม่เก็บเนื้อหาคำตอบใน Audit Log

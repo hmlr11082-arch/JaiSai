@@ -9,8 +9,6 @@ import {
   Lock,
   AlertTriangle,
   X,
-  RefreshCw,
-  UploadCloud,
 } from 'lucide-react';
 import {
   EmergencyContact,
@@ -20,9 +18,7 @@ import {
   UserRole,
 } from '../types/screening';
 import { PHQA_RUBRIC, ST5_RUBRIC, formatThaiDate } from '../utils/scoring';
-import { CENTRAL_SPREADSHEET_ID } from '../services/googleSheets';
 import { SafetyContactsBlock } from './SafetyContactsBlock';
-import { GoogleSignInButton } from './GoogleSignInButton';
 
 interface RecordsViewProps {
   activeRole: UserRole;
@@ -34,14 +30,6 @@ interface RecordsViewProps {
   onExportCsv: (filtered: ScreeningRecord[]) => void;
   onPrintRecord: (record: ScreeningRecord) => void;
   onStartNewScreening: () => void;
-  isSheetConnected: boolean;
-  isLoggingIn: boolean;
-  isSyncingSheet: boolean;
-  sheetRecordIds: Set<string>;
-  unsyncedCount: number;
-  onGoogleSignIn: () => void;
-  onRefreshFromSheet: () => void;
-  onRequestSyncUnsynced: () => void;
 }
 
 export const RecordsView: React.FC<RecordsViewProps> = ({
@@ -54,14 +42,6 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
   onExportCsv,
   onPrintRecord,
   onStartNewScreening,
-  isSheetConnected,
-  isLoggingIn,
-  isSyncingSheet,
-  sheetRecordIds,
-  unsyncedCount,
-  onGoogleSignIn,
-  onRefreshFromSheet,
-  onRequestSyncUnsynced,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [dateFrom, setDateFrom] = useState('');
@@ -223,39 +203,6 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          {isSheetConnected ? (
-            <>
-              <button
-                type="button"
-                onClick={onRefreshFromSheet}
-                disabled={isSyncingSheet}
-                className="min-h-[44px] px-4 py-2 text-sm font-medium text-[#0066FF] bg-[#EFF6FF] border border-[#DBEAFE] rounded-xl hover:bg-[#DBEAFE] disabled:opacity-50 inline-flex items-center gap-2"
-              >
-                <RefreshCw
-                  className={`w-4 h-4 ${isSyncingSheet ? 'animate-spin' : ''}`}
-                  aria-hidden="true"
-                />
-                <span>{isSyncingSheet ? 'กำลังซิงก์...' : 'ดึงข้อมูลล่าสุด'}</span>
-              </button>
-              {unsyncedCount > 0 && (
-                <button
-                  type="button"
-                  onClick={onRequestSyncUnsynced}
-                  disabled={isSyncingSheet}
-                  className="min-h-[44px] px-4 py-2 text-sm font-semibold text-amber-900 bg-amber-50 border border-amber-200 rounded-xl hover:bg-amber-100 inline-flex items-center gap-2"
-                >
-                  <UploadCloud className="w-4 h-4" aria-hidden="true" />
-                  <span>ส่งขึ้น Sheet ({unsyncedCount})</span>
-                </button>
-              )}
-            </>
-          ) : (
-            <GoogleSignInButton
-              loading={isLoggingIn}
-              onClick={onGoogleSignIn}
-              label="Sign in with Google"
-            />
-          )}
           <button
             type="button"
             disabled={filteredRecords.length === 0}
@@ -450,15 +397,8 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
                     className="hover:bg-slate-50/70 transition-colors"
                   >
                     <td className="py-3.5 px-4">
-                      <div className="font-semibold text-slate-900 flex flex-wrap items-center gap-2">
-                        <span>{rec.generalInfo.participantCode}</span>
-                        {isSheetConnected &&
-                          !rec.isDemoData &&
-                          !sheetRecordIds.has(rec.id) && (
-                            <span className="text-[11px] font-medium text-amber-800 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded">
-                              รอซิงก์ขึ้น Sheet
-                            </span>
-                          )}
+                      <div className="font-semibold text-slate-900">
+                        {rec.generalInfo.participantCode}
                       </div>
                       <div className="text-xs text-slate-500">
                         {[
@@ -662,9 +602,7 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
                 {deleteTarget.generalInfo.participantCode}
               </strong>{' '}
               (วันที่ {formatThaiDate(deleteTarget.generalInfo.assessmentDate)}) ใช่หรือไม่?{' '}
-              {isSheetConnected && sheetRecordIds.has(deleteTarget.id)
-                ? `การลบนี้จะลบแถวข้อมูลออกจาก Google Sheet ส่วนกลาง (Sheet ID: ${CENTRAL_SPREADSHEET_ID}) และระบบอย่างถาวร ไม่สามารถย้อนกลับได้`
-                : 'การลบนี้ไม่สามารถย้อนกลับได้ เว้นแต่จะกู้คืนจากไฟล์สำรองข้อมูล'}
+              การลบนี้ไม่สามารถย้อนกลับได้ เว้นแต่จะกู้คืนจากไฟล์สำรองข้อมูล
             </p>
             <div className="flex items-center justify-end gap-2.5 pt-2">
               <button

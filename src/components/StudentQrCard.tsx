@@ -7,7 +7,6 @@ import {
   Download,
   ChevronDown,
   ChevronUp,
-  Info,
 } from 'lucide-react';
 
 interface StudentQrCardProps {
@@ -106,7 +105,7 @@ export const StudentQrCard: React.FC<StudentQrCardProps> = ({
               QR Code สำหรับให้นักเรียนสแกนเข้ากรอกแบบคัดกรองเอง
             </h2>
             <p className="text-xs text-slate-500">
-              สแกนแล้วเข้ากรอกแบบคัดกรองได้ทันที ไม่ต้องล็อกอินหรือกดยืนยันก่อนเริ่ม (ปิดกั้นการดูข้อมูลของผู้อื่นอัตโนมัติ)
+              สแกนแล้วเข้ากรอกและส่งข้อมูลเข้าฐานข้อมูลส่วนกลางได้ทันที โดยไม่ต้องลงชื่อเข้าใช้
             </p>
           </div>
         </div>
@@ -143,7 +142,7 @@ export const StudentQrCard: React.FC<StudentQrCardProps> = ({
             )}
           </div>
 
-          {/* Controls & Guidance */}
+          {/* Controls */}
           <div className="flex-1 w-full space-y-4">
             <div className="space-y-1.5">
               <label
@@ -198,16 +197,6 @@ export const StudentQrCard: React.FC<StudentQrCardProps> = ({
               >
                 รีเซ็ตลิงก์ปัจจุบัน
               </button>
-            </div>
-
-            <div className="rounded-xl border border-[#DBEAFE] bg-[#EFF6FF] p-3.5 flex items-start gap-2.5 text-xs text-slate-700 leading-relaxed">
-              <Info className="w-4 h-4 text-[#0066FF] shrink-0 mt-0.5" aria-hidden="true" />
-              <p>
-                <strong>ข้อควรทราบสำหรับการสแกนผ่านมือถือ:</strong>{' '}
-                ลิงก์ <code className="font-mono-tabular bg-white/80 px-1 rounded">?mode=student</code>{' '}
-                จะเปิดหน้ากรอกข้อมูลให้ทันทีโดยไม่มีหน้าลงชื่อเข้าใช้ภายในแอป ทั้งนี้หากเปิดจากลิงก์ทดสอบ (<code className="font-mono-tabular">ais-dev / ais-pre</code>) บนเครื่องอื่นที่ยังไม่ได้ลงชื่อเข้าใช้ Google อาจติดหน้ายืนยันสิทธิ์ของแพลตฟอร์ม แนะนำให้กด{' '}
-                <strong>Deploy / เผยแพร่แอปแบบสาธารณะ</strong> แล้วนำ URL ที่เผยแพร่มาวางด้านบนเพื่อสร้าง QR Code ให้นักเรียนเข้าทำแบบประเมินได้ทันที
-              </p>
             </div>
           </div>
         </div>
