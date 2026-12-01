@@ -6,7 +6,6 @@ import {
   AlertCircle,
   Printer,
   ShieldCheck,
-  Sparkles,
   Edit3,
   FileCheck2,
   Lock,
@@ -31,7 +30,6 @@ import {
   calculatePHQAResult,
   calculateST5Result,
   formatThaiDate,
-  generateAnonymousCode,
   validateCompleteness,
 } from '../utils/scoring';
 import { SafetyContactsBlock } from './SafetyContactsBlock';
@@ -273,11 +271,7 @@ export const ScreeningWizard: React.FC<ScreeningWizardProps> = ({
     const st5Result = calculateST5Result(solidSt5);
 
     const nowIso = new Date().toISOString();
-    const finalCode = generalInfo.participantCode.trim()
-      ? generalInfo.participantCode.trim()
-      : generalInfo.isAnonymousCode
-      ? generateAnonymousCode()
-      : 'ไม่ระบุชื่อ';
+    const finalCode = generalInfo.participantCode.trim() || 'ไม่ระบุชื่อ';
 
     const record: ScreeningRecord = {
       id: editingRecord ? editingRecord.id : `rec-${Date.now()}`,
@@ -343,7 +337,7 @@ export const ScreeningWizard: React.FC<ScreeningWizardProps> = ({
                 <span>การปกป้องความเป็นส่วนตัว (PDPA &amp; การจัดเก็บในเครื่อง)</span>
               </div>
               <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                สามารถระบุชื่อ–นามสกุลจริงเพื่อใช้ติดตามดูแลรายบุคคล หรือเลือกใช้ “รหัสแทนชื่อจริง” เพื่อลดการระบุตัวตนได้ โดยข้อมูลจะบันทึกในเบราว์เซอร์เครื่องนี้เท่านั้น (ยังไม่ได้ซิงก์ขึ้นคลาวด์)
+                ข้อมูลส่วนบุคคลของผู้รับการประเมินจะใช้เพื่อติดตามดูแลและให้ความช่วยเหลืออย่างเหมาะสมเท่านั้น โดยเก็บรักษาเป็นความลับตามมาตรฐานความเป็นส่วนตัว
               </p>
             </div>
           </div>
@@ -499,7 +493,7 @@ export const ScreeningWizard: React.FC<ScreeningWizardProps> = ({
           <ShieldCheck className="w-4 h-4 text-[#0066FF] shrink-0 mt-0.5" aria-hidden="true" />
           <p className="leading-relaxed">
             <strong className="text-slate-900">แบบคัดกรองสุขภาพจิตวัยรุ่นเบื้องต้น (PHQ-A และ ST-5):</strong>{' '}
-            เครื่องมือนี้ใช้เพื่อการคัดกรองเบื้องต้น ไม่ใช่การวินิจฉัยโรค สามารถกรอกข้อมูลจริงหรือสลับเป็นรหัสแทนชื่อได้
+            เครื่องมือนี้ใช้เพื่อการคัดกรองเบื้องต้น ไม่ใช่การวินิจฉัยโรค กรุณากรอกข้อมูลตามความเป็นจริงเพื่อประโยชน์ในการดูแลช่วยเหลือ
           </p>
         </div>
       )}
@@ -512,85 +506,18 @@ export const ScreeningWizard: React.FC<ScreeningWizardProps> = ({
               ขั้นตอนที่ 1: ข้อมูลทั่วไปของผู้รับการประเมิน
             </h2>
             <p className="text-sm text-slate-600">
-              สามารถระบุข้อมูลจริง (ชื่อ–นามสกุล) เพื่อติดตามดูแลรายบุคคล หรือสลับเป็น “ใช้รหัสแทนชื่อจริง” หากต้องการปกปิดตัวตน
+              กรุณาระบุข้อมูลของผู้รับการประเมิน (ชื่อ–นามสกุล) เพื่อใช้ในการติดตามดูแลรายบุคคล
             </p>
           </div>
 
-          {/* Real Info vs Anonymous Code Switch */}
-          <div className="space-y-2">
-            <span className="block text-xs font-semibold text-slate-600">
-              รูปแบบการระบุตัวตน
-            </span>
-            <div
-              role="group"
-              aria-label="เลือกรูปแบบการระบุตัวตน"
-              className="inline-flex flex-wrap gap-1.5 p-1 bg-[#F8FAFC] border border-[#EDF1F7] rounded-xl"
-            >
-              <button
-                type="button"
-                onClick={() => {
-                  setValidationError(null);
-                  setGeneralInfo((prev) => ({
-                    ...prev,
-                    isAnonymousCode: false,
-                  }));
-                }}
-                className={`min-h-[38px] px-4 py-1.5 text-xs sm:text-sm font-medium rounded-lg transition-colors ${
-                  !generalInfo.isAnonymousCode
-                    ? 'bg-[#0066FF] text-white font-semibold'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                ระบุข้อมูลจริง (ชื่อ–นามสกุล)
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setValidationError(null);
-                  setGeneralInfo((prev) => ({
-                    ...prev,
-                    isAnonymousCode: true,
-                  }));
-                }}
-                className={`min-h-[38px] px-4 py-1.5 text-xs sm:text-sm font-medium rounded-lg transition-colors ${
-                  generalInfo.isAnonymousCode
-                    ? 'bg-[#0066FF] text-white font-semibold'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                ใช้รหัสแทนชื่อจริง (ไม่เปิดเผยชื่อ)
-              </button>
-            </div>
-          </div>
-
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-            <div className={generalInfo.isAnonymousCode ? 'sm:col-span-2 space-y-2' : 'space-y-2'}>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <label
-                  htmlFor="participant-code"
-                  className="block text-sm font-semibold text-slate-800"
-                >
-                  {generalInfo.isAnonymousCode
-                    ? 'รหัสผู้รับการประเมิน (เช่น STD-2045)'
-                    : 'ชื่อ–นามสกุล ผู้รับการประเมิน *'}
-                </label>
-                {generalInfo.isAnonymousCode && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setGeneralInfo((prev) => ({
-                        ...prev,
-                        participantCode: generateAnonymousCode(),
-                        isAnonymousCode: true,
-                      }))
-                    }
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0066FF] hover:text-[#003D99] py-1 px-2.5 rounded-lg bg-[#EFF6FF] border border-[#DBEAFE] transition-colors"
-                  >
-                    <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-                    สุ่มรหัสแทนชื่อจริง
-                  </button>
-                )}
-              </div>
+            <div className="space-y-2">
+              <label
+                htmlFor="participant-code"
+                className="block text-sm font-semibold text-slate-800"
+              >
+                ชื่อ–นามสกุล ผู้รับการประเมิน *
+              </label>
               <input
                 id="participant-code"
                 type="text"
@@ -601,48 +528,43 @@ export const ScreeningWizard: React.FC<ScreeningWizardProps> = ({
                   setGeneralInfo((prev) => ({
                     ...prev,
                     participantCode: e.target.value,
+                    isAnonymousCode: false,
                   }));
                 }}
-                placeholder={
-                  generalInfo.isAnonymousCode
-                    ? 'เช่น STD-2045 (หากเว้นว่างระบบจะสุ่มรหัสให้อัตโนมัติ)'
-                    : 'ระบุชื่อ–นามสกุลจริง เช่น ด.ญ. มานี ใจดี'
-                }
+                placeholder="ระบุชื่อ–นามสกุลจริง เช่น ด.ญ. มานี ใจดี"
                 className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0066FF] focus:border-[#0066FF]"
               />
             </div>
 
-            {!generalInfo.isAnonymousCode && (
-              <div className="space-y-2">
-                <label
-                  htmlFor="student-id"
-                  className="block text-sm font-medium text-slate-800"
-                >
-                  รหัสนักเรียน / เลขประจำตัว (ไม่บังคับ)
-                </label>
-                <input
-                  id="student-id"
-                  type="text"
-                  maxLength={40}
-                  value={generalInfo.studentId || ''}
-                  onChange={(e) =>
-                    setGeneralInfo((prev) => ({
-                      ...prev,
-                      studentId: e.target.value,
-                    }))
-                  }
-                  placeholder="เช่น 650142"
-                  className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 placeholder:text-slate-400 font-mono-tabular focus:outline-none focus:ring-2 focus:ring-[#0066FF] focus:border-[#0066FF]"
-                />
-              </div>
-            )}
+            <div className="space-y-2">
+              <label
+                htmlFor="student-id"
+                className="block text-sm font-medium text-slate-800"
+              >
+                รหัสนักเรียน / เลขประจำตัว
+              </label>
+              <input
+                id="student-id"
+                type="text"
+                maxLength={40}
+                value={generalInfo.studentId || ''}
+                onChange={(e) =>
+                  setGeneralInfo((prev) => ({
+                    ...prev,
+                    studentId: e.target.value,
+                  }))
+                }
+                placeholder="เช่น 650142"
+                className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 placeholder:text-slate-400 font-mono-tabular focus:outline-none focus:ring-2 focus:ring-[#0066FF] focus:border-[#0066FF]"
+              />
+            </div>
 
             <div className="space-y-1.5">
               <label
                 htmlFor="age"
                 className="block text-sm font-medium text-slate-800"
               >
-                อายุ (ปี · ไม่บังคับ)
+                อายุ (ปี)
               </label>
               <input
                 id="age"
@@ -663,7 +585,7 @@ export const ScreeningWizard: React.FC<ScreeningWizardProps> = ({
                 htmlFor="grade"
                 className="block text-sm font-medium text-slate-800"
               >
-                ชั้นเรียน (ไม่บังคับ)
+                ชั้นเรียน
               </label>
               <input
                 id="grade"
@@ -686,7 +608,7 @@ export const ScreeningWizard: React.FC<ScreeningWizardProps> = ({
                 htmlFor="school"
                 className="block text-sm font-medium text-slate-800"
               >
-                โรงเรียน / สถานศึกษา (ไม่บังคับ)
+                โรงเรียน / สถานศึกษา
               </label>
               <input
                 id="school"
@@ -740,9 +662,9 @@ export const ScreeningWizard: React.FC<ScreeningWizardProps> = ({
             <button
               type="button"
               onClick={() => {
-                if (!generalInfo.isAnonymousCode && !generalInfo.participantCode.trim()) {
+                if (!generalInfo.participantCode.trim()) {
                   setValidationError(
-                    'กรุณาระบุชื่อ–นามสกุลผู้รับการประเมิน หรือสลับเป็นโหมด “ใช้รหัสแทนชื่อจริง” หากไม่ต้องการระบุชื่อ'
+                    'กรุณาระบุชื่อ–นามสกุลผู้รับการประเมินก่อนดำเนินการต่อ'
                   );
                   return;
                 }
