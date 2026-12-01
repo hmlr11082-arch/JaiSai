@@ -1,0 +1,6 @@
+{
+  "name": "ใจใส คัดกรอง — ระบบคัดกรองสุขภาพจิตวัยรุ่น (PHQ-A & ST-5)",
+  "description": "เว็บแอปพลิเคชันภาษาไทยสำหรับบันทึก คำนวณ และแสดงผลแบบคัดกรองสุขภาพจิตวัยรุ่นเบื้องต้น (PHQ-A และ ST-5) พร้อมแดชบอร์ดติดตามผล ระบบควบคุมสิทธิ์ และคู่มือความปลอดภัย PDPA",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
