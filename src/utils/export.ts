@@ -58,7 +58,7 @@ export function exportRecordsToCsv(records: ScreeningRecord[]): void {
     rec.st5Result.score,
     rec.st5Result.maxScore,
     rec.st5Result.levelLabel,
-    rec.isDemoData ? 'ข้อมูลตัวอย่างสำหรับทดสอบ' : 'ข้อมูลจริง (บันทึกในเครื่อง)',
+    'ข้อมูลจริง',
   ]);
 
   const csvLines = [
@@ -103,7 +103,7 @@ export function exportBackupSnapshot(
   const link = document.createElement('a');
   const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
   link.href = url;
-  link.download = `jaisai-demo-backup-${stamp}.json`;
+  link.download = `jaisai-backup-${stamp}.json`;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);

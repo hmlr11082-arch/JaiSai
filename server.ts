@@ -323,7 +323,9 @@ async function ensureDbFile(): Promise<CentralDb> {
     const raw = await fs.readFile(DB_FILE, 'utf8');
     const parsed = JSON.parse(raw) as Partial<CentralDb>;
     return {
-      records: Array.isArray(parsed.records) ? parsed.records : [],
+      records: Array.isArray(parsed.records)
+        ? parsed.records.filter((r) => r && !r.isDemoData)
+        : [],
       contacts:
         Array.isArray(parsed.contacts) && parsed.contacts.length > 0
           ? parsed.contacts
@@ -461,7 +463,12 @@ async function startServer() {
   app.use(express.json({ limit: '1mb' }));
 
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, service: 'jaisai-central-api' });
+    res.json({
+      ok: true,
+      service: 'jaisai-central-api',
+      persistent: true,
+      storage: 'file',
+    });
   });
 
   app.get('/api/screenings', async (_req, res) => {
@@ -585,6 +592,7 @@ async function startServer() {
       const validated = validateRecordInput(item);
       if (!validated) continue;
       const raw = item as Record<string, unknown>;
+      if (raw.isDemoData) continue;
       const createdAt =
         typeof raw.createdAt === 'string' && raw.createdAt
           ? raw.createdAt
@@ -599,7 +607,7 @@ async function startServer() {
           `rec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         createdAt,
         updatedAt,
-        isDemoData: Boolean(raw.isDemoData),
+        isDemoData: false,
         createdByRole: validated.createdByRole,
         generalInfo: validated.generalInfo,
         phqAAnswers: validated.phqAAnswers,

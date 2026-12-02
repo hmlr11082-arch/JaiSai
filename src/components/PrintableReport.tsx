@@ -27,7 +27,6 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({
           </h1>
           <p className="text-sm text-slate-600 mt-1">
             ผลการคัดกรอง ณ วันที่ {formatThaiDate(record.generalInfo.assessmentDate)}
-            {record.isDemoData ? ' · ข้อมูลสมมติ (โหมดสาธิต)' : ''}
           </p>
         </div>
         <div className="text-right text-xs text-slate-500 font-mono-tabular">

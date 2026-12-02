@@ -408,7 +408,6 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
                           rec.generalInfo.age ? `${rec.generalInfo.age} ปี` : null,
                           rec.generalInfo.gradeLevel || null,
                           rec.generalInfo.school || null,
-                          rec.isDemoData ? 'ข้อมูลตัวอย่าง' : null,
                         ]
                           .filter(Boolean)
                           .join(' · ') || 'ไม่ระบุรายละเอียดเพิ่มเติม'}
@@ -505,7 +504,6 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
                     <div className="text-xs text-slate-500 tabular-nums">
                       {formatThaiDate(rec.generalInfo.assessmentDate)}
                       {rec.generalInfo.school ? ` · ${rec.generalInfo.school}` : ''}
-                      {rec.isDemoData ? ' · ข้อมูลสมมติ' : ''}
                     </div>
                   </div>
                   {rec.phqAResult.hasItem9Alert && (
@@ -655,7 +653,6 @@ const RecordDetailModal: React.FC<RecordDetailModalProps> = ({
           <div>
             <p className="text-xs text-slate-500 tabular-nums">
               ผลการคัดกรอง ณ วันที่ {formatThaiDate(record.generalInfo.assessmentDate)}
-              {record.isDemoData ? ' · ข้อมูลสมมติ (โหมดสาธิต)' : ''}
             </p>
             <h2
               id="record-detail-title"

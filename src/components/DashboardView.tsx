@@ -35,11 +35,12 @@ interface DashboardViewProps {
   activeRole: UserRole;
   records: ScreeningRecord[];
   sessionRecordIds: string[];
+  isEphemeralServer?: boolean;
   onStartNewScreening: () => void;
   onNavigateRecords: () => void;
+  onNavigateSettings: () => void;
   onPrintRecord: (record: ScreeningRecord) => void;
   onExportCsv: () => void;
-  onLoadSampleData?: () => void;
 }
 
 const CARD_SURFACE =
@@ -49,11 +50,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   activeRole,
   records,
   sessionRecordIds,
+  isEphemeralServer = false,
   onStartNewScreening,
   onNavigateRecords,
+  onNavigateSettings,
   onPrintRecord,
   onExportCsv,
-  onLoadSampleData,
 }) => {
   // Viewer role MUST NOT see other people's health records
   if (activeRole === 'viewer') {
@@ -150,7 +152,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     (r) => r.phqAResult.score >= 10
   ).length;
   const st5HighPlusCount = records.filter((r) => r.st5Result.score >= 8).length;
-  const demoCount = records.filter((r) => r.isDemoData).length;
 
   const phqADistribution = PHQA_RUBRIC.map((bucket) => {
     const count = records.filter(
@@ -178,8 +179,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div className="space-y-1">
           <p className="text-xs font-medium text-slate-500 tabular-nums">
-            ฐานข้อมูลส่วนกลาง · รวม {totalCount - demoCount} รายการ
-            {demoCount > 0 ? ` · ข้อมูลตัวอย่างสำหรับทดสอบ ${demoCount} รายการ` : ''}
+            ฐานข้อมูลส่วนกลาง · รวม {totalCount} รายการ
           </p>
           <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 text-balance">
             ภาพรวมการคัดกรองสุขภาพจิตวัยรุ่น
@@ -207,15 +207,33 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
       </div>
 
+      {isEphemeralServer && (
+        <div className="rounded-2xl border border-amber-200 bg-amber-50/80 px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs sm:text-sm text-amber-950">
+          <p className="leading-relaxed">
+            <strong>แจ้งเตือนสำหรับผู้ดูแลระบบ (Vercel):</strong>{' '}
+            ขณะนี้ยังไม่ได้เชื่อมต่อฐานข้อมูลถาวรบน Vercel (ข้อมูลอาจแยกตามเครื่อง/รีเซ็ตได้) กรุณาเพิ่ม{' '}
+            <strong className="font-mono-tabular">Upstash Redis (ฟรี)</strong>{' '}
+            ในเมนู Storage ของโปรเจกต์ Vercel เพื่อให้ข้อมูลจากมือถือทุกเครื่องมารวมที่เดียวกันถาวร
+          </p>
+          <button
+            type="button"
+            onClick={onNavigateSettings}
+            className="min-h-[38px] px-3.5 py-1.5 text-xs font-semibold text-amber-950 bg-white border border-amber-300 hover:bg-amber-100 rounded-xl whitespace-nowrap shrink-0"
+          >
+            ดูวิธีตั้งค่า 3 ขั้นตอน
+          </button>
+        </div>
+      )}
+
       {/* Empty State Callout when no screening records exist yet */}
       {totalCount === 0 && (
         <div className={`${CARD_SURFACE} p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4`}>
           <div className="space-y-1.5">
             <h2 className="text-lg font-bold text-slate-900">
-              พร้อมเริ่มบันทึกข้อมูลการคัดกรอง
+              พร้อมใช้งานบันทึกข้อมูลคัดกรองจริง
             </h2>
             <p className="text-sm text-slate-500 leading-relaxed">
-              ขณะนี้ยังไม่มีข้อมูลการคัดกรองในระบบ กด “เริ่มบันทึกแบบคัดกรอง” เพื่อกรอกข้อมูลจริง หรือโหลดข้อมูลตัวอย่างทดสอบการทำงานของแดชบอร์ด
+              ขณะนี้ยังไม่มีรายการคัดกรองในระบบ เมื่อมีผู้ประเมินบันทึกหรือนักเรียนส่งแบบคัดกรองผ่าน QR Code ข้อมูลจะปรากฏบนแดชบอร์ดทันที
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
@@ -226,15 +244,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             >
               เริ่มบันทึกแบบคัดกรอง
             </button>
-            {onLoadSampleData && (
-              <button
-                type="button"
-                onClick={onLoadSampleData}
-                className="min-h-[44px] px-4 py-2.5 bg-white hover:bg-[#F8FAFC] text-slate-700 border border-[#E2E8F0] text-sm font-medium rounded-xl whitespace-nowrap"
-              >
-                โหลดข้อมูลตัวอย่าง (6 รายการ)
-              </button>
-            )}
           </div>
         </div>
       )}
@@ -434,7 +443,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <div className="min-w-0">
                     <div className="text-sm font-semibold text-slate-900 truncate">
                       {rec.generalInfo.participantCode}
-                      {rec.isDemoData ? ' (ข้อมูลสมมติ)' : ''}
                     </div>
                     <div className="text-xs text-slate-500 tabular-nums">
                       วันที่ {formatThaiDate(rec.generalInfo.assessmentDate)} ·

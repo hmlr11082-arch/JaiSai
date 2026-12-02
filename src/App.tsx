@@ -11,9 +11,10 @@ import {
   ScreeningRecord,
   UserRole,
 } from './types/screening';
-import { DEFAULT_EMERGENCY_CONTACTS, DEMO_RECORDS } from './data/demoData';
+import { DEFAULT_EMERGENCY_CONTACTS } from './data/demoData';
 import { exportBackupSnapshot, exportRecordsToCsv } from './utils/export';
 import {
+  CentralHealthInfo,
   deleteCentralScreening,
   replaceCentralScreenings,
   saveCentralContacts,
@@ -53,7 +54,9 @@ function loadInitialRecords(): ScreeningRecord[] {
     const raw = localStorage.getItem(STORAGE_KEYS.RECORDS);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    return Array.isArray(parsed)
+      ? parsed.filter((r): r is ScreeningRecord => Boolean(r && !r.isDemoData))
+      : [];
   } catch {
     return [];
   }
@@ -148,6 +151,9 @@ export default function App() {
     }
   });
   const [centralConnected, setCentralConnected] = useState<boolean>(false);
+  const [serverHealth, setServerHealth] = useState<CentralHealthInfo | null>(
+    null
+  );
 
   // Track IDs created during current browser session so Viewer can see only their own
   const [sessionRecordIds, setSessionRecordIds] = useState<string[]>([]);
@@ -160,7 +166,7 @@ export default function App() {
   const realtimeScope: 'staff' | 'student' =
     isStudentKioskMode || activeRole === 'viewer' ? 'student' : 'staff';
 
-  // Subscribe to real-time central server state (WebSocket + reconnect HTTP reconciliation)
+  // Subscribe to real-time central server state (WebSocket + HTTP sync fallback)
   useEffect(() => {
     const flushPendingRecords = async (localRecords: ScreeningRecord[]) => {
       const pendingIds = loadPendingIds();
@@ -183,6 +189,9 @@ export default function App() {
       onConnectionChange: (connected) => {
         setCentralConnected(connected);
       },
+      onHealthInfo: (health) => {
+        setServerHealth(health);
+      },
       onContacts: (nextContacts) => {
         if (nextContacts.length > 0) {
           setContacts(nextContacts);
@@ -193,31 +202,36 @@ export default function App() {
           setContacts(remoteContacts);
         }
         if (remoteRecords) {
+          const cleanRemote = remoteRecords.filter((r) => !r.isDemoData);
           setRecords((prevLocal) => {
             const pendingSet = new Set(loadPendingIds());
-            const remoteIds = new Set(remoteRecords.map((r) => r.id));
+            const remoteIds = new Set(cleanRemote.map((r) => r.id));
             const stillPending = prevLocal.filter(
-              (r) => pendingSet.has(r.id) && !remoteIds.has(r.id)
+              (r) => !r.isDemoData && pendingSet.has(r.id) && !remoteIds.has(r.id)
             );
             if (stillPending.length > 0) {
               void flushPendingRecords(prevLocal);
             }
-            return sortRecordsDesc([...remoteRecords, ...stillPending]);
+            return sortRecordsDesc([...cleanRemote, ...stillPending]);
           });
         }
       },
       onCreated: (record) => {
-        setRecords((prev) => upsertRecord(prev, record));
+        if (!record.isDemoData) {
+          setRecords((prev) => upsertRecord(prev, record));
+        }
       },
       onUpdated: (record) => {
-        setRecords((prev) => upsertRecord(prev, record));
+        if (!record.isDemoData) {
+          setRecords((prev) => upsertRecord(prev, record));
+        }
       },
       onDeleted: (id) => {
         setRecords((prev) => prev.filter((r) => r.id !== id));
         setSessionRecordIds((prev) => prev.filter((sid) => sid !== id));
       },
       onReplaced: (nextRecords) => {
-        setRecords(sortRecordsDesc(nextRecords));
+        setRecords(sortRecordsDesc(nextRecords.filter((r) => !r.isDemoData)));
       },
     });
 
@@ -320,31 +334,19 @@ export default function App() {
 
   const handleRestoreBackup = (snapshot: BackupSnapshot) => {
     if (activeRole !== 'admin') return;
-    setRecords(snapshot.records);
+    const cleanRecords = snapshot.records.filter((r) => !r.isDemoData);
+    setRecords(cleanRecords);
     setContacts(snapshot.emergencyContacts);
-    void replaceCentralScreenings(snapshot.records);
+    void replaceCentralScreenings(cleanRecords);
     void saveCentralContacts(snapshot.emergencyContacts);
-  };
-
-  const handleResetDemoData = () => {
-    if (activeRole !== 'admin') return;
-    setRecords(DEMO_RECORDS);
-    setContacts(DEFAULT_EMERGENCY_CONTACTS);
-    setSessionRecordIds([]);
-    void replaceCentralScreenings(DEMO_RECORDS);
-    void saveCentralContacts(DEFAULT_EMERGENCY_CONTACTS);
   };
 
   const handleClearAllRecords = () => {
     if (activeRole !== 'admin') return;
     setRecords([]);
     setSessionRecordIds([]);
+    savePendingIds([]);
     void replaceCentralScreenings([]);
-  };
-
-  const handleLoadSampleData = () => {
-    setRecords(DEMO_RECORDS);
-    void replaceCentralScreenings(DEMO_RECORDS);
   };
 
   return (
@@ -393,11 +395,12 @@ export default function App() {
               activeRole={activeRole}
               records={records}
               sessionRecordIds={sessionRecordIds}
+              isEphemeralServer={serverHealth ? !serverHealth.persistent : false}
               onStartNewScreening={handleStartNewScreening}
               onNavigateRecords={() => setCurrentView('records')}
+              onNavigateSettings={() => setCurrentView('settings')}
               onPrintRecord={handlePrintRecord}
               onExportCsv={() => handleExportCsv()}
-              onLoadSampleData={handleLoadSampleData}
             />
           )}
 
@@ -439,10 +442,10 @@ export default function App() {
               contacts={contacts}
               records={records}
               lastBackupTime={lastBackupTime}
+              serverHealth={serverHealth}
               onUpdateContacts={handleUpdateContacts}
               onDownloadBackup={() => exportBackupSnapshot(records, contacts)}
               onRestoreBackup={handleRestoreBackup}
-              onResetDemoData={handleResetDemoData}
               onClearAllRecords={handleClearAllRecords}
             />
           )}

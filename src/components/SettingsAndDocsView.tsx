@@ -5,7 +5,6 @@ import {
   Trash2,
   Download,
   Upload,
-  RotateCcw,
   ShieldCheck,
   BookOpen,
   Server,
@@ -19,16 +18,17 @@ import {
   ScreeningRecord,
   UserRole,
 } from '../types/screening';
+import type { CentralHealthInfo } from '../services/centralApi';
 
 interface SettingsAndDocsViewProps {
   activeRole: UserRole;
   contacts: EmergencyContact[];
   records: ScreeningRecord[];
   lastBackupTime: string | null;
+  serverHealth?: CentralHealthInfo | null;
   onUpdateContacts: (contacts: EmergencyContact[]) => void;
   onDownloadBackup: () => void;
   onRestoreBackup: (snapshot: BackupSnapshot) => void;
-  onResetDemoData: () => void;
   onClearAllRecords: () => void;
 }
 
@@ -39,17 +39,15 @@ export const SettingsAndDocsView: React.FC<SettingsAndDocsViewProps> = ({
   contacts,
   records,
   lastBackupTime,
+  serverHealth = null,
   onUpdateContacts,
   onDownloadBackup,
   onRestoreBackup,
-  onResetDemoData,
   onClearAllRecords,
 }) => {
   const [tab, setTab] = useState<SettingsTab>('contacts');
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
-  const [confirmAction, setConfirmAction] = useState<
-    'reset-demo' | 'clear-all' | null
-  >(null);
+  const [confirmClearAll, setConfirmClearAll] = useState<boolean>(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [newName, setNewName] = useState('');
@@ -396,25 +394,38 @@ export const SettingsAndDocsView: React.FC<SettingsAndDocsViewProps> = ({
       {/* TAB 2: BACKUP & DATA MANAGEMENT */}
       {tab === 'backup' && (
         <div className="space-y-6">
-          <div className="bg-[#EFF6FF] border border-[#DBEAFE] rounded-2xl p-6 space-y-3">
+          <div
+            className={`rounded-2xl border p-6 space-y-3 ${
+              serverHealth && !serverHealth.persistent
+                ? 'bg-amber-50/80 border-amber-200'
+                : 'bg-[#EFF6FF] border-[#DBEAFE]'
+            }`}
+          >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-base font-bold text-slate-900">
-                ฐานข้อมูลส่วนกลางบน Google Cloud (อัตโนมัติ ไม่ต้องล็อกอิน)
+                ฐานข้อมูลส่วนกลางออนไลน์ (อัตโนมัติ ไม่ต้องล็อกอิน)
               </h2>
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg">
-                <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-                เชื่อมต่อส่วนกลางอัตโนมัติ
-              </span>
+              {serverHealth && !serverHealth.persistent ? (
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-800 bg-white border border-amber-300 px-2.5 py-1 rounded-lg">
+                  <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
+                  โหมดชั่วคราวบน Vercel (รอเชื่อมต่อ Redis)
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg">
+                  <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  เชื่อมต่อส่วนกลางถาวรแล้ว
+                </span>
+              )}
             </div>
-            <ul className="list-disc pl-5 text-sm text-slate-700 space-y-1 leading-relaxed">
+            <ul className="list-disc pl-5 text-sm text-slate-700 space-y-1.5 leading-relaxed">
               <li>
-                ข้อมูลการคัดกรองทั้งหมดจากทุกเครื่อง รวมถึงแบบประเมินที่นักเรียนส่งผ่าน QR Code จะถูกบันทึกและซิงค์เข้าฐานข้อมูลส่วนกลางบนเซิร์ฟเวอร์ Google Cloud โดยอัตโนมัติทันที โดยไม่ต้องกดเชื่อมต่อหรือเข้าสู่ระบบ Google
+                ข้อมูลการคัดกรองทั้งหมดจากทุกเครื่อง รวมถึงแบบประเมินที่นักเรียนส่งผ่าน QR Code จะถูกบันทึกและซิงค์เข้าฐานข้อมูลส่วนกลางโดยอัตโนมัติทันที โดยไม่ต้องกดเชื่อมต่อหรือเข้าสู่ระบบ Google
               </li>
               <li>
-                ระบบยังจัดเก็บสำรองไว้ในเบราว์เซอร์ควบคู่ไปด้วยเพื่อป้องกันข้อมูลสูญหายหากอินเทอร์เน็ตขัดข้อง
+                สำหรับการใช้งานจริงบน <strong>Vercel (แพ็กเกจฟรี)</strong> แนะนำให้เปิดใช้ฐานข้อมูลถาวร <strong>Upstash Redis</strong> ในโปรเจกต์ Vercel ของคุณ (ไปที่โปรเจกต์ใน Vercel → แท็บ <strong>Storage</strong> → กด <strong>Create / Connect Database → Upstash Redis (Free)</strong> → กด <strong>Redeploy</strong>) ระบบจะเชื่อมต่อและเก็บข้อมูลรวมถาวรจากทุกเครื่องอัตโนมัติทันที
               </li>
               <li>
-                แนะนำให้กด <strong>“ดาวน์โหลดไฟล์สำรอง (.json)”</strong> หรือส่งออก CSV เก็บไว้เป็นระยะเพื่อความปลอดภัย
+                ระบบยังจัดเก็บสำรองไว้ในเบราว์เซอร์ควบคู่ไปด้วย และแนะนำให้กด <strong>“ดาวน์โหลดไฟล์สำรอง (.json)”</strong> เก็บไว้เป็นระยะเพื่อความปลอดภัย
               </li>
             </ul>
           </div>
@@ -460,16 +471,7 @@ export const SettingsAndDocsView: React.FC<SettingsAndDocsViewProps> = ({
 
                   <button
                     type="button"
-                    onClick={() => setConfirmAction('reset-demo')}
-                    className="min-h-[44px] px-4 py-2.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-sm font-medium rounded-xl inline-flex items-center gap-2"
-                  >
-                    <RotateCcw className="w-4 h-4" aria-hidden="true" />
-                    <span>โหลดข้อมูลตัวอย่างทดสอบ (6 รายการ)</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setConfirmAction('clear-all')}
+                    onClick={() => setConfirmClearAll(true)}
                     className="min-h-[44px] px-4 py-2.5 bg-rose-50 border border-rose-200 hover:bg-rose-100 text-rose-800 text-sm font-medium rounded-xl inline-flex items-center gap-2"
                   >
                     <Trash2 className="w-4 h-4" aria-hidden="true" />
@@ -649,8 +651,8 @@ BACKUP_BUCKET_URI="gs://..."`}</pre>
         </div>
       )}
 
-      {/* Confirmation Dialog for Reset/Clear */}
-      {confirmAction && (
+      {/* Confirmation Dialog for Clear All */}
+      {confirmClearAll && (
         <div
           role="dialog"
           aria-modal="true"
@@ -658,19 +660,15 @@ BACKUP_BUCKET_URI="gs://..."`}</pre>
         >
           <div className="bg-white border border-[#EDF1F7] rounded-2xl max-w-md w-full p-6 space-y-4">
             <h2 className="text-lg font-bold text-slate-900">
-              {confirmAction === 'reset-demo'
-                ? 'ยืนยันโหลดข้อมูลตัวอย่างทดสอบ'
-                : 'ยืนยันล้างข้อมูลทั้งหมดในเบราว์เซอร์'}
+              ยืนยันล้างข้อมูลทั้งหมดในระบบ
             </h2>
             <p className="text-sm text-slate-600 leading-relaxed">
-              {confirmAction === 'reset-demo'
-                ? 'การดำเนินการนี้จะแทนที่รายการปัจจุบันด้วยข้อมูลตัวอย่างทดสอบ 6 รายการ แนะนำให้ดาวน์โหลดไฟล์สำรอง (.json) ก่อนหากต้องการเก็บข้อมูลจริงเดิมไว้'
-                : 'รายการแบบคัดกรองทั้งหมดในเบราว์เซอร์เครื่องนี้จะถูกลบออกทั้งหมด การดำเนินการนี้ไม่สามารถย้อนกลับได้'}
+              รายการแบบคัดกรองทั้งหมดจะถูกลบออกทั้งหมด การดำเนินการนี้ไม่สามารถย้อนกลับได้ แนะนำให้ดาวน์โหลดไฟล์สำรอง (.json) เก็บไว้ก่อนดำเนินการ
             </p>
             <div className="flex items-center justify-end gap-2.5 pt-2">
               <button
                 type="button"
-                onClick={() => setConfirmAction(null)}
+                onClick={() => setConfirmClearAll(false)}
                 className="min-h-[42px] px-4 py-2 text-sm font-medium text-slate-700 border border-slate-300 rounded-xl hover:bg-slate-50"
               >
                 ยกเลิก
@@ -678,14 +676,9 @@ BACKUP_BUCKET_URI="gs://..."`}</pre>
               <button
                 type="button"
                 onClick={() => {
-                  if (confirmAction === 'reset-demo') {
-                    onResetDemoData();
-                    setStatusMessage('โหลดข้อมูลตัวอย่างทดสอบเรียบร้อยแล้ว');
-                  } else {
-                    onClearAllRecords();
-                    setStatusMessage('ล้างรายการข้อมูลในเบราว์เซอร์เรียบร้อยแล้ว');
-                  }
-                  setConfirmAction(null);
+                  onClearAllRecords();
+                  setStatusMessage('ล้างรายการข้อมูลทั้งหมดเรียบร้อยแล้ว');
+                  setConfirmClearAll(false);
                 }}
                 className="min-h-[42px] px-4 py-2 text-sm font-semibold text-white bg-rose-700 hover:bg-rose-800 rounded-xl"
               >

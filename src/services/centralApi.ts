@@ -1,5 +1,11 @@
 import { EmergencyContact, ScreeningRecord } from '../types/screening';
 
+export interface CentralHealthInfo {
+  ok: boolean;
+  persistent: boolean;
+  storage: 'redis' | 'file' | 'tmp';
+}
+
 function getApiBase(): string {
   const rawBase = import.meta.env?.VITE_CENTRAL_API_BASE as string | undefined;
   if (!rawBase) return '';
@@ -26,6 +32,28 @@ function wsUrl(scope: 'staff' | 'student'): string | null {
   return `${proto}//${window.location.host}/ws?scope=${scope}`;
 }
 
+function extractErrorMessage(errBody: unknown, status: number): string {
+  if (errBody && typeof errBody === 'object') {
+    const obj = errBody as Record<string, unknown>;
+    if (typeof obj.error === 'string' && obj.error.trim()) {
+      return obj.error.trim();
+    }
+    if (obj.error && typeof obj.error === 'object') {
+      const nested = obj.error as Record<string, unknown>;
+      if (typeof nested.message === 'string' && nested.message.trim()) {
+        return nested.message.trim();
+      }
+      if (typeof nested.code === 'string' && nested.code.trim()) {
+        return nested.code.trim();
+      }
+    }
+    if (typeof obj.message === 'string' && obj.message.trim()) {
+      return obj.message.trim();
+    }
+  }
+  return `เซิร์ฟเวอร์ตอบกลับสถานะ ${status}`;
+}
+
 function isValidCollectorUrl(rawUrl: string | undefined | null): boolean {
   if (!rawUrl) return false;
   try {
@@ -45,6 +73,30 @@ function getEnvCollectorUrl(): string | null {
     | string
     | undefined;
   return isValidCollectorUrl(envUrl) ? envUrl!.trim() : null;
+}
+
+export async function fetchCentralHealth(): Promise<CentralHealthInfo | null> {
+  try {
+    const res = await fetch(apiUrl('/api/health'), {
+      cache: 'no-store',
+      headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) return null;
+    const contentType = res.headers.get('content-type') || '';
+    if (!contentType.includes('application/json')) return null;
+    const data = (await res.json()) as Partial<CentralHealthInfo>;
+    if (!data.ok) return null;
+    return {
+      ok: true,
+      persistent: data.persistent !== false,
+      storage:
+        data.storage === 'redis' || data.storage === 'tmp'
+          ? data.storage
+          : 'file',
+    };
+  } catch {
+    return null;
+  }
 }
 
 export async function fetchCentralScreenings(): Promise<ScreeningRecord[] | null> {
@@ -89,8 +141,8 @@ export async function saveCentralScreening(
     }
 
     if (contentType.includes('application/json')) {
-      const errBody = (await res.json()) as { error?: string };
-      lastError = errBody.error || `เซิร์ฟเวอร์ตอบกลับสถานะ ${res.status}`;
+      const errBody = await res.json();
+      lastError = extractErrorMessage(errBody, res.status);
     } else {
       lastError = `ไม่สามารถเชื่อมต่อ API ส่วนกลางได้ (สถานะ ${res.status})`;
     }
@@ -193,6 +245,7 @@ export interface RealtimeSubscriptionHandlers {
   onReplaced: (records: ScreeningRecord[]) => void;
   onContacts: (contacts: EmergencyContact[]) => void;
   onConnectionChange: (connected: boolean) => void;
+  onHealthInfo?: (health: CentralHealthInfo) => void;
 }
 
 export function subscribeCentralRealtime(
@@ -200,28 +253,37 @@ export function subscribeCentralRealtime(
 ): () => void {
   let closedByCaller = false;
   let socket: WebSocket | null = null;
+  let wsConnected = false;
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  let httpPollTimer: ReturnType<typeof setInterval> | null = null;
   let attempt = 0;
 
   const syncOverHttp = async () => {
-    const [contacts, records] = await Promise.all([
+    const [health, contacts, records] = await Promise.all([
+      fetchCentralHealth(),
       fetchCentralContacts(),
       handlers.scope === 'staff' ? fetchCentralScreenings() : Promise.resolve(null),
     ]);
     if (closedByCaller) return;
-    if (contacts || records) {
+    if (health && handlers.onHealthInfo) {
+      handlers.onHealthInfo(health);
+    }
+    if (health || contacts || records) {
       handlers.onConnectionChange(true);
       handlers.onInit({
         records: records ?? undefined,
         contacts: contacts ?? undefined,
       });
+    } else if (!wsConnected) {
+      handlers.onConnectionChange(false);
     }
   };
 
   const scheduleReconnect = () => {
     if (closedByCaller) return;
+    if (attempt >= 5) return; // Platform does not support WS (e.g., Vercel); HTTP sync continues
     if (reconnectTimer) clearTimeout(reconnectTimer);
-    const delayMs = Math.min(5000, 1000 * Math.pow(1.6, attempt));
+    const delayMs = Math.min(8000, 1200 * Math.pow(1.6, attempt));
     attempt += 1;
     reconnectTimer = setTimeout(() => {
       connect();
@@ -239,7 +301,6 @@ export function subscribeCentralRealtime(
     try {
       socket = new WebSocket(url);
     } catch {
-      handlers.onConnectionChange(false);
       scheduleReconnect();
       return;
     }
@@ -249,6 +310,7 @@ export function subscribeCentralRealtime(
         socket?.close();
         return;
       }
+      wsConnected = true;
       attempt = 0;
       handlers.onConnectionChange(true);
     };
@@ -286,12 +348,12 @@ export function subscribeCentralRealtime(
     };
 
     socket.onerror = () => {
-      // onclose handles reconnect
+      // onclose handles reconnect / HTTP fallback
     };
 
     socket.onclose = () => {
+      wsConnected = false;
       if (closedByCaller) return;
-      handlers.onConnectionChange(false);
       scheduleReconnect();
     };
   };
@@ -303,12 +365,22 @@ export function subscribeCentralRealtime(
     }
     void syncOverHttp();
     if (!socket || socket.readyState === WebSocket.CLOSED) {
+      attempt = 0;
       connect();
     }
   };
 
   void syncOverHttp();
   connect();
+
+  // Fallback real-time sync every 3s for serverless hosts (e.g., Vercel) where WebSockets are unavailable
+  httpPollTimer = setInterval(() => {
+    if (closedByCaller || wsConnected) return;
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+      return;
+    }
+    void syncOverHttp();
+  }, 3000);
 
   if (typeof window !== 'undefined') {
     window.addEventListener('online', handleResume);
@@ -320,7 +392,9 @@ export function subscribeCentralRealtime(
 
   return () => {
     closedByCaller = true;
+    wsConnected = false;
     if (reconnectTimer) clearTimeout(reconnectTimer);
+    if (httpPollTimer) clearInterval(httpPollTimer);
     if (socket) {
       socket.onclose = null;
       socket.close();
