@@ -1,6 +1,31 @@
-import fs from 'node:fs/promises';
-import path from 'node:path';
-import process from 'node:process';
+interface RuntimeProcess {
+  env?: Record<string, string | undefined>;
+  cwd?: () => string;
+}
+
+interface FsPromisesLike {
+  readFile(filePath: string, encoding: 'utf8'): Promise<string>;
+  writeFile(filePath: string, data: string, encoding: 'utf8'): Promise<void>;
+  mkdir(dirPath: string, options: { recursive: boolean }): Promise<unknown>;
+  rename(oldPath: string, newPath: string): Promise<void>;
+}
+
+function getRuntimeProcess(): RuntimeProcess {
+  const g = globalThis as { process?: RuntimeProcess };
+  return g.process ?? {};
+}
+
+async function getFsPromises(): Promise<FsPromisesLike> {
+  const specifier = 'node:fs/promises';
+  return (await import(specifier)) as FsPromisesLike;
+}
+
+function getParentDir(filePath: string): string {
+  const slashIdx = filePath.lastIndexOf('/');
+  const backslashIdx = filePath.lastIndexOf('\\');
+  const cut = Math.max(slashIdx, backslashIdx);
+  return cut > 0 ? filePath.slice(0, cut) : '.';
+}
 
 export type ScoreValue = 0 | 1 | 2 | 3;
 export type UserRole = 'admin' | 'assessor' | 'viewer';
@@ -99,10 +124,9 @@ export const DEFAULT_EMERGENCY_CONTACTS: EmergencyContact[] = [
 ];
 
 function getRedisCredentials(): { url: string; token: string } | null {
-  const url =
-    process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL || '';
-  const token =
-    process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN || '';
+  const env = getRuntimeProcess().env ?? {};
+  const url = env.UPSTASH_REDIS_REST_URL || env.KV_REST_API_URL || '';
+  const token = env.UPSTASH_REDIS_REST_TOKEN || env.KV_REST_API_TOKEN || '';
   if (url.trim() && token.trim()) {
     return { url: url.trim().replace(/\/+$/, ''), token: token.trim() };
   }
@@ -113,17 +137,19 @@ export function getStorageInfo(): StorageInfo {
   if (getRedisCredentials()) {
     return { persistent: true, storage: 'redis' };
   }
-  if (process.env.VERCEL) {
+  if (getRuntimeProcess().env?.VERCEL) {
     return { persistent: false, storage: 'tmp' };
   }
   return { persistent: true, storage: 'file' };
 }
 
 function getLocalDbPath(): string {
-  if (process.env.VERCEL) {
+  const proc = getRuntimeProcess();
+  if (proc.env?.VERCEL) {
     return '/tmp/jaisai-central-db.json';
   }
-  return path.resolve(process.cwd(), 'data', 'central-db.json');
+  const baseDir = (proc.cwd ? proc.cwd() : '.').replace(/[\\/]+$/, '');
+  return `${baseDir}/data/central-db.json`;
 }
 
 function normalizeDb(raw: Partial<CentralDb> | null | undefined): CentralDb {
@@ -162,6 +188,7 @@ export async function readCentralDb(): Promise<CentralDb> {
   }
 
   const dbPath = getLocalDbPath();
+  const fs = await getFsPromises();
   try {
     const raw = await fs.readFile(dbPath, 'utf8');
     return normalizeDb(JSON.parse(raw) as Partial<CentralDb>);
@@ -192,7 +219,8 @@ export async function writeCentralDb(db: CentralDb): Promise<void> {
   }
 
   const dbPath = getLocalDbPath();
-  await fs.mkdir(path.dirname(dbPath), { recursive: true });
+  const fs = await getFsPromises();
+  await fs.mkdir(getParentDir(dbPath), { recursive: true });
   const tmpFile = `${dbPath}.tmp`;
   await fs.writeFile(tmpFile, JSON.stringify(normalized, null, 2), 'utf8');
   await fs.rename(tmpFile, dbPath);
