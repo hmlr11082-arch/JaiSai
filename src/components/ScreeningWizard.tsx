@@ -34,6 +34,12 @@ import {
 } from '../utils/scoring';
 import { SafetyContactsBlock } from './SafetyContactsBlock';
 import { StudentQrCard } from './StudentQrCard';
+import {
+  ALL_GRADE_LEVELS,
+  ALL_THA_KHANTHO_SCHOOLS,
+  GRADE_LEVEL_GROUPS,
+  THA_KHANTHO_SCHOOL_GROUPS,
+} from '../data/thaKhanthoOptions';
 
 export interface SaveRecordOutcome {
   syncedToCentral: boolean;
@@ -144,6 +150,12 @@ export const ScreeningWizard: React.FC<ScreeningWizardProps> = ({
   const [savedRecord, setSavedRecord] = useState<ScreeningRecord | null>(null);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [saveOutcome, setSaveOutcome] = useState<SaveRecordOutcome | null>(null);
+  const [isCustomSchool, setIsCustomSchool] = useState<boolean>(() =>
+    Boolean(
+      editingRecord?.generalInfo.school &&
+        !ALL_THA_KHANTHO_SCHOOLS.includes(editingRecord.generalInfo.school)
+    )
+  );
 
   const completeness = useMemo(
     () => validateCompleteness(phqAAnswers, st5Answers),
@@ -180,6 +192,7 @@ export const ScreeningWizard: React.FC<ScreeningWizardProps> = ({
     setValidationError(null);
     setSavedRecord(null);
     setSaveOutcome(null);
+    setIsCustomSchool(false);
     if (editingRecord) {
       onCancelEdit();
     }
@@ -559,7 +572,7 @@ export const ScreeningWizard: React.FC<ScreeningWizardProps> = ({
               <input
                 id="age"
                 type="number"
-                min={10}
+                min={6}
                 max={25}
                 value={generalInfo.age}
                 onChange={(e) =>
@@ -577,10 +590,8 @@ export const ScreeningWizard: React.FC<ScreeningWizardProps> = ({
               >
                 ชั้นเรียน
               </label>
-              <input
+              <select
                 id="grade"
-                type="text"
-                maxLength={40}
                 value={generalInfo.gradeLevel}
                 onChange={(e) =>
                   setGeneralInfo((prev) => ({
@@ -588,9 +599,25 @@ export const ScreeningWizard: React.FC<ScreeningWizardProps> = ({
                     gradeLevel: e.target.value,
                   }))
                 }
-                placeholder="เช่น ม.3/1 หรือ ปวช.1"
-                className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0066FF]"
-              />
+                className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-[#0066FF] focus:border-[#0066FF]"
+              >
+                <option value="">-- เลือกชั้นเรียน (ป.1 – ปวส.) --</option>
+                {generalInfo.gradeLevel &&
+                  !ALL_GRADE_LEVELS.includes(generalInfo.gradeLevel) && (
+                    <option value={generalInfo.gradeLevel}>
+                      {generalInfo.gradeLevel}
+                    </option>
+                  )}
+                {GRADE_LEVEL_GROUPS.map((group) => (
+                  <optgroup key={group.groupLabel} label={group.groupLabel}>
+                    {group.grades.map((grade) => (
+                      <option key={grade} value={grade}>
+                        {grade}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
             </div>
 
             <div className="space-y-1.5">
@@ -598,19 +625,64 @@ export const ScreeningWizard: React.FC<ScreeningWizardProps> = ({
                 htmlFor="school"
                 className="block text-sm font-medium text-slate-800"
               >
-                โรงเรียน / สถานศึกษา
+                โรงเรียน / สถานศึกษา (อ.ท่าคันโท)
               </label>
-              <input
+              <select
                 id="school"
-                type="text"
-                maxLength={80}
-                value={generalInfo.school}
-                onChange={(e) =>
-                  setGeneralInfo((prev) => ({ ...prev, school: e.target.value }))
+                value={
+                  isCustomSchool
+                    ? '__OTHER__'
+                    : ALL_THA_KHANTHO_SCHOOLS.includes(generalInfo.school)
+                    ? generalInfo.school
+                    : ''
                 }
-                placeholder="ระบุชื่อโรงเรียนหรือสถานศึกษา"
-                className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0066FF]"
-              />
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (val === '__OTHER__') {
+                    setIsCustomSchool(true);
+                    setGeneralInfo((prev) => ({
+                      ...prev,
+                      school: ALL_THA_KHANTHO_SCHOOLS.includes(prev.school)
+                        ? ''
+                        : prev.school,
+                    }));
+                  } else {
+                    setIsCustomSchool(false);
+                    setGeneralInfo((prev) => ({ ...prev, school: val }));
+                  }
+                }}
+                className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-[#0066FF] focus:border-[#0066FF]"
+              >
+                <option value="">-- เลือกโรงเรียนในอำเภอท่าคันโท --</option>
+                {THA_KHANTHO_SCHOOL_GROUPS.map((group) => (
+                  <optgroup key={group.groupLabel} label={group.groupLabel}>
+                    {group.schools.map((schoolName) => (
+                      <option key={schoolName} value={schoolName}>
+                        {schoolName}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+                <option value="__OTHER__">
+                  สถานศึกษาอื่น ๆ / นอกเขตอำเภอ (ระบุเอง)
+                </option>
+              </select>
+              {isCustomSchool && (
+                <input
+                  id="school-custom"
+                  type="text"
+                  maxLength={80}
+                  value={generalInfo.school}
+                  onChange={(e) =>
+                    setGeneralInfo((prev) => ({
+                      ...prev,
+                      school: e.target.value,
+                    }))
+                  }
+                  placeholder="ระบุชื่อโรงเรียนหรือสถานศึกษา"
+                  className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0066FF] focus:border-[#0066FF]"
+                />
+              )}
             </div>
 
             <div className="space-y-1.5">
