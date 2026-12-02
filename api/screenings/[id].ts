@@ -7,7 +7,7 @@ import {
   optionsResponse,
   sanitizeString,
   validateRecordInput,
-} from '../_lib/central';
+} from '../_lib/central.js';
 
 function extractRecordId(request: Request): string {
   const pathname = new URL(request.url).pathname;

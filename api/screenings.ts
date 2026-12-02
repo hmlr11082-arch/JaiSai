@@ -7,7 +7,7 @@ import {
   optionsResponse,
   readCentralDb,
   validateRecordInput,
-} from './_lib/central';
+} from './_lib/central.js';
 
 export function OPTIONS(): Response {
   return optionsResponse();

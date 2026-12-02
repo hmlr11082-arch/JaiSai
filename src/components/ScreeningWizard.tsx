@@ -1229,32 +1229,6 @@ export const ScreeningWizard: React.FC<ScreeningWizardProps> = ({
               </div>
             </div>
 
-            {saveOutcome?.syncedToCentral ? (
-              <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-xs sm:text-sm font-medium text-emerald-800 flex items-center gap-2">
-                <Check className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span>ส่งข้อมูลเข้าสู่ฐานข้อมูลส่วนกลางเรียบร้อยแล้ว</span>
-              </div>
-            ) : (
-              <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs sm:text-sm text-amber-950 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 text-amber-700 shrink-0" aria-hidden="true" />
-                  <span>
-                    {saveOutcome?.error
-                      ? `ไม่สามารถส่งเข้าเซิร์ฟเวอร์ส่วนกลางได้ในขณะนี้: ${saveOutcome.error} (สำรองข้อมูลไว้ในเครื่องแล้ว)`
-                      : 'ยังไม่ได้ซิงค์เข้าเซิร์ฟเวอร์ส่วนกลาง (สำรองข้อมูลไว้ในเครื่องแล้ว)'}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  disabled={isSubmitting}
-                  onClick={() => void executeSave(savedRecord)}
-                  className="min-h-[36px] px-3.5 py-1.5 text-xs font-semibold text-white bg-[#0066FF] hover:bg-[#0052CC] rounded-lg disabled:opacity-60"
-                >
-                  {isSubmitting ? 'กำลังส่ง...' : 'ลองส่งเข้าส่วนกลางอีกครั้ง'}
-                </button>
-              </div>
-            )}
-
             <div className="pt-2 flex flex-wrap items-center justify-end gap-3">
               <button
                 type="button"
@@ -1291,15 +1265,10 @@ export const ScreeningWizard: React.FC<ScreeningWizardProps> = ({
                   ? ` (${savedRecord.generalInfo.studentId})`
                   : ''}
               </div>
-              {saveOutcome?.syncedToCentral ? (
+              {saveOutcome?.syncedToCentral && (
                 <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
                   <Check className="w-4 h-4" aria-hidden="true" />
                   <span>บันทึกเข้าฐานข้อมูลส่วนกลางเรียบร้อยแล้ว</span>
-                </div>
-              ) : (
-                <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0066FF]">
-                  <Check className="w-4 h-4" aria-hidden="true" />
-                  <span>บันทึกข้อมูลในเครื่องเรียบร้อยแล้ว</span>
                 </div>
               )}
             </div>
@@ -1310,11 +1279,6 @@ export const ScreeningWizard: React.FC<ScreeningWizardProps> = ({
               ผลนี้เป็นเพียงข้อมูลคัดกรอง หากกังวลหรืออาการรบกวนชีวิตประจำวัน ควรปรึกษาผู้เชี่ยวชาญ
               (แบบประเมินนี้เป็นการคัดกรองเบื้องต้น ไม่สรุปว่าเป็นการวินิจฉัยโรค)
             </p>
-            {saveOutcome?.error && (
-              <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
-                ไม่สามารถซิงค์เข้าฐานข้อมูลส่วนกลางได้ในขณะนี้: {saveOutcome.error} (ข้อมูลถูกสำรองไว้ในเครื่องนี้แล้ว)
-              </div>
-            )}
           </div>
 
           {/* Item 9 Safety Alert Placed Prominently (Never Hidden by Low Total Score) */}

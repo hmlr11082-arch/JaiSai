@@ -33,12 +33,25 @@ import { PrintableReport } from './components/PrintableReport';
 import { Footer } from './components/Footer';
 
 const STORAGE_KEYS = {
-  RECORDS: 'jaisai_real_records_v1',
-  PENDING_IDS: 'jaisai_pending_sync_ids_v1',
   CONTACTS: 'jaisai_real_contacts_v1',
-  BACKUP_TS: 'jaisai_real_backup_ts_v1',
   ROLE: 'jaisai_real_role_v1',
 };
+
+const LEGACY_RECORD_STORAGE_KEYS = [
+  'jaisai_real_records_v1',
+  'jaisai_pending_sync_ids_v1',
+  'jaisai_real_backup_ts_v1',
+];
+
+function clearLegacyLocalBackups(): void {
+  try {
+    for (const key of LEGACY_RECORD_STORAGE_KEYS) {
+      localStorage.removeItem(key);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 function formatTimeNow(): string {
   const d = new Date();
@@ -47,19 +60,6 @@ function formatTimeNow(): string {
     minute: '2-digit',
     second: '2-digit',
   });
-}
-
-function loadInitialRecords(): ScreeningRecord[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEYS.RECORDS);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed)
-      ? parsed.filter((r): r is ScreeningRecord => Boolean(r && !r.isDemoData))
-      : [];
-  } catch {
-    return [];
-  }
 }
 
 function loadInitialContacts(): EmergencyContact[] {
@@ -96,27 +96,6 @@ function checkIsStudentKioskMode(): boolean {
   }
 }
 
-function loadPendingIds(): string[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEYS.PENDING_IDS);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed)
-      ? parsed.filter((id): id is string => typeof id === 'string')
-      : [];
-  } catch {
-    return [];
-  }
-}
-
-function savePendingIds(ids: string[]): void {
-  try {
-    localStorage.setItem(STORAGE_KEYS.PENDING_IDS, JSON.stringify(ids));
-  } catch {
-    // Ignore storage errors
-  }
-}
-
 function sortRecordsDesc(list: ScreeningRecord[]): ScreeningRecord[] {
   return [...list].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
@@ -140,16 +119,10 @@ export default function App() {
   const [activeRole, setActiveRole] = useState<UserRole>(() =>
     checkIsStudentKioskMode() ? 'viewer' : loadInitialRole()
   );
-  const [records, setRecords] = useState<ScreeningRecord[]>(loadInitialRecords);
+  const [records, setRecords] = useState<ScreeningRecord[]>([]);
   const [contacts, setContacts] =
     useState<EmergencyContact[]>(loadInitialContacts);
-  const [lastBackupTime, setLastBackupTime] = useState<string | null>(() => {
-    try {
-      return localStorage.getItem(STORAGE_KEYS.BACKUP_TS);
-    } catch {
-      return null;
-    }
-  });
+  const [lastBackupTime, setLastBackupTime] = useState<string | null>(null);
   const [centralConnected, setCentralConnected] = useState<boolean>(false);
   const [serverHealth, setServerHealth] = useState<CentralHealthInfo | null>(
     null
@@ -166,23 +139,9 @@ export default function App() {
   const realtimeScope: 'staff' | 'student' =
     isStudentKioskMode || activeRole === 'viewer' ? 'student' : 'staff';
 
-  // Subscribe to real-time central server state (WebSocket + HTTP sync fallback)
+  // Clean up any legacy device backups and subscribe to real-time central server state
   useEffect(() => {
-    const flushPendingRecords = async (localRecords: ScreeningRecord[]) => {
-      const pendingIds = loadPendingIds();
-      if (pendingIds.length === 0) return;
-
-      const remaining: string[] = [];
-      for (const pid of pendingIds) {
-        const match = localRecords.find((r) => r.id === pid);
-        if (!match) continue;
-        const res = await saveCentralScreening(match, false);
-        if (!res.ok) {
-          remaining.push(pid);
-        }
-      }
-      savePendingIds(remaining);
-    };
+    clearLegacyLocalBackups();
 
     const unsubscribe = subscribeCentralRealtime({
       scope: realtimeScope,
@@ -203,17 +162,7 @@ export default function App() {
         }
         if (remoteRecords) {
           const cleanRemote = remoteRecords.filter((r) => !r.isDemoData);
-          setRecords((prevLocal) => {
-            const pendingSet = new Set(loadPendingIds());
-            const remoteIds = new Set(cleanRemote.map((r) => r.id));
-            const stillPending = prevLocal.filter(
-              (r) => !r.isDemoData && pendingSet.has(r.id) && !remoteIds.has(r.id)
-            );
-            if (stillPending.length > 0) {
-              void flushPendingRecords(prevLocal);
-            }
-            return sortRecordsDesc([...cleanRemote, ...stillPending]);
-          });
+          setRecords(sortRecordsDesc(cleanRemote));
         }
       },
       onCreated: (record) => {
@@ -238,18 +187,14 @@ export default function App() {
     return unsubscribe;
   }, [realtimeScope]);
 
-  // Automatic local snapshot backup on changes
+  // Persist emergency contacts config locally only (never back up screening records on device)
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEYS.RECORDS, JSON.stringify(records));
       localStorage.setItem(STORAGE_KEYS.CONTACTS, JSON.stringify(contacts));
-      const ts = formatTimeNow();
-      localStorage.setItem(STORAGE_KEYS.BACKUP_TS, ts);
-      setLastBackupTime(ts);
     } catch {
       // Ignore storage quota errors gracefully
     }
-  }, [records, contacts]);
+  }, [contacts]);
 
   useEffect(() => {
     if (isStudentKioskMode) return;
@@ -276,22 +221,15 @@ export default function App() {
 
     if (res.ok) {
       setCentralConnected(true);
-      savePendingIds(loadPendingIds().filter((id) => id !== saved.id));
-    } else {
-      const pending = loadPendingIds();
-      if (!pending.includes(saved.id)) {
-        savePendingIds([...pending, saved.id]);
+      if (isEdit) {
+        setRecords((prev) => upsertRecord(prev, saved));
+        setEditingRecord(null);
+      } else {
+        setRecords((prev) => upsertRecord(prev, saved));
+        setSessionRecordIds((prev) =>
+          prev.includes(saved.id) ? prev : [saved.id, ...prev]
+        );
       }
-    }
-
-    if (isEdit) {
-      setRecords((prev) => upsertRecord(prev, saved));
-      setEditingRecord(null);
-    } else {
-      setRecords((prev) => upsertRecord(prev, saved));
-      setSessionRecordIds((prev) =>
-        prev.includes(saved.id) ? prev : [saved.id, ...prev]
-      );
     }
 
     return { syncedToCentral: res.ok, error: res.error };
@@ -307,7 +245,6 @@ export default function App() {
 
   const handleDeleteRecord = async (id: string) => {
     if (activeRole !== 'admin') return;
-    savePendingIds(loadPendingIds().filter((pid) => pid !== id));
     setRecords((prev) => prev.filter((r) => r.id !== id));
     setSessionRecordIds((prev) => prev.filter((sid) => sid !== id));
     await deleteCentralScreening(id);
@@ -345,7 +282,6 @@ export default function App() {
     if (activeRole !== 'admin') return;
     setRecords([]);
     setSessionRecordIds([]);
-    savePendingIds([]);
     void replaceCentralScreenings([]);
   };
 
@@ -444,7 +380,10 @@ export default function App() {
               lastBackupTime={lastBackupTime}
               serverHealth={serverHealth}
               onUpdateContacts={handleUpdateContacts}
-              onDownloadBackup={() => exportBackupSnapshot(records, contacts)}
+              onDownloadBackup={() => {
+                exportBackupSnapshot(records, contacts);
+                setLastBackupTime(formatTimeNow());
+              }}
               onRestoreBackup={handleRestoreBackup}
               onClearAllRecords={handleClearAllRecords}
             />
