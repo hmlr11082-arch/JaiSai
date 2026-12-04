@@ -14,6 +14,7 @@ const VIEW_TITLES: Record<AppView, string> = {
   dashboard: 'แดชบอร์ด',
   screening: 'แบบคัดกรองสุขภาพจิต',
   records: 'รายการข้อมูลแบบคัดกรอง',
+  reports: 'สรุปรายงาน PDF (A4)',
   settings: 'ตั้งค่าและคู่มือ',
 };
 
@@ -28,11 +29,14 @@ export const Header: React.FC<HeaderProps> = ({
     { id: 'dashboard', label: 'แดชบอร์ด' },
     { id: 'screening', label: 'แบบคัดกรอง' },
     { id: 'records', label: activeRole === 'viewer' ? 'ผลของฉัน' : 'รายการข้อมูล' },
+    { id: 'reports', label: 'รายงาน PDF' },
     { id: 'settings', label: 'ตั้งค่าและคู่มือ' },
   ];
 
   const navItems = isStudentKioskMode
     ? allItems.filter((i) => i.id === 'screening')
+    : activeRole === 'viewer'
+    ? allItems.filter((i) => i.id !== 'reports')
     : allItems;
 
   const pageTitle =

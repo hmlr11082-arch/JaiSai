@@ -3,6 +3,7 @@ import {
   LayoutGrid,
   ClipboardCheck,
   FileSpreadsheet,
+  FileText,
   Settings,
 } from 'lucide-react';
 import { AppView, UserRole } from '../types/screening';
@@ -33,11 +34,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
       label: activeRole === 'viewer' ? 'ผลของฉัน' : 'รายการข้อมูล',
       icon: FileSpreadsheet,
     },
+    { id: 'reports', label: 'สรุปรายงาน PDF', icon: FileText },
     { id: 'settings', label: 'ตั้งค่าและคู่มือ', icon: Settings },
   ];
 
   const navItems = isStudentKioskMode
     ? allItems.filter((i) => i.id === 'screening')
+    : activeRole === 'viewer'
+    ? allItems.filter((i) => i.id !== 'reports')
     : allItems;
 
   return (

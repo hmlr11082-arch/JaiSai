@@ -9,6 +9,7 @@ import {
   Lock,
   AlertTriangle,
   X,
+  FileText,
 } from 'lucide-react';
 import {
   EmergencyContact,
@@ -30,6 +31,7 @@ interface RecordsViewProps {
   onExportCsv: (filtered: ScreeningRecord[]) => void;
   onPrintRecord: (record: ScreeningRecord) => void;
   onStartNewScreening: () => void;
+  onNavigateReports: () => void;
 }
 
 export const RecordsView: React.FC<RecordsViewProps> = ({
@@ -42,6 +44,7 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
   onExportCsv,
   onPrintRecord,
   onStartNewScreening,
+  onNavigateReports,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [dateFrom, setDateFrom] = useState('');
@@ -203,6 +206,14 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={onNavigateReports}
+            className="min-h-[44px] px-4 py-2 text-sm font-semibold text-[#1E6F88] bg-[#EBF6F9] border border-[#CBE6EE] rounded-xl hover:bg-[#DCF0F6] inline-flex items-center gap-2"
+          >
+            <FileText className="w-4 h-4" aria-hidden="true" />
+            <span>สรุปรายงาน PDF (A4)</span>
+          </button>
           <button
             type="button"
             disabled={filteredRecords.length === 0}

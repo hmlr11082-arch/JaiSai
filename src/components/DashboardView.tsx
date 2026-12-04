@@ -7,6 +7,7 @@ import {
   ArrowRight,
   Lock,
   Printer,
+  FileText,
 } from 'lucide-react';
 import {
   PHQALevelKey,
@@ -38,6 +39,7 @@ interface DashboardViewProps {
   isEphemeralServer?: boolean;
   onStartNewScreening: () => void;
   onNavigateRecords: () => void;
+  onNavigateReports: () => void;
   onNavigateSettings: () => void;
   onPrintRecord: (record: ScreeningRecord) => void;
   onExportCsv: () => void;
@@ -53,6 +55,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   isEphemeralServer = false,
   onStartNewScreening,
   onNavigateRecords,
+  onNavigateReports,
   onNavigateSettings,
   onPrintRecord,
   onExportCsv,
@@ -187,6 +190,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={onNavigateReports}
+            className="min-h-[42px] px-4 py-2 text-sm font-semibold text-[#1E6F88] bg-[#EBF6F9] border border-[#CBE6EE] rounded-xl hover:bg-[#DCF0F6] inline-flex items-center gap-2 whitespace-nowrap"
+          >
+            <FileText className="w-4 h-4" aria-hidden="true" />
+            <span>สรุปรายงาน PDF (A4)</span>
+          </button>
           <button
             type="button"
             onClick={onExportCsv}

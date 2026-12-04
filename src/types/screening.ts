@@ -1,6 +1,21 @@
 export type UserRole = 'admin' | 'assessor' | 'viewer';
 
-export type AppView = 'dashboard' | 'screening' | 'records' | 'settings';
+export type AppView =
+  | 'dashboard'
+  | 'screening'
+  | 'records'
+  | 'reports'
+  | 'settings';
+
+export interface SummaryReportConfig {
+  selectedSchool: string; // '__ALL__' | '__UNSPECIFIED__' | school name
+  dateFrom: string;
+  dateTo: string;
+  includeSchoolBreakdown: boolean;
+  includeGradeBreakdown: boolean;
+  includeRespondentList: boolean;
+  onlyPriorityCasesInList: boolean;
+}
 
 export type ScreeningStep =
   | 'general'

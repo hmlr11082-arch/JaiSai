@@ -9,6 +9,7 @@ import {
   BackupSnapshot,
   EmergencyContact,
   ScreeningRecord,
+  SummaryReportConfig,
   UserRole,
 } from './types/screening';
 import { DEFAULT_EMERGENCY_CONTACTS } from './data/demoData';
@@ -28,8 +29,10 @@ import { WorkspaceBar } from './components/WorkspaceBar';
 import { DashboardView } from './components/DashboardView';
 import { SaveRecordOutcome, ScreeningWizard } from './components/ScreeningWizard';
 import { RecordsView } from './components/RecordsView';
+import { ReportsView } from './components/ReportsView';
 import { SettingsAndDocsView } from './components/SettingsAndDocsView';
 import { PrintableReport } from './components/PrintableReport';
+import { A4SummaryReportSheet } from './components/A4SummaryReportSheet';
 import { Footer } from './components/Footer';
 
 const STORAGE_KEYS = {
@@ -135,6 +138,8 @@ export default function App() {
   );
   const [wizardKey, setWizardKey] = useState<number>(0);
   const [printTarget, setPrintTarget] = useState<ScreeningRecord | null>(null);
+  const [printSummaryConfig, setPrintSummaryConfig] =
+    useState<SummaryReportConfig | null>(null);
 
   const realtimeScope: 'staff' | 'student' =
     isStudentKioskMode || activeRole === 'viewer' ? 'student' : 'staff';
@@ -251,11 +256,23 @@ export default function App() {
   };
 
   const handlePrintRecord = (record: ScreeningRecord) => {
+    setPrintSummaryConfig(null);
     setPrintTarget(record);
     requestAnimationFrame(() => {
       setTimeout(() => {
         window.print();
       }, 60);
+    });
+  };
+
+  const handlePrintSummary = (config: SummaryReportConfig) => {
+    if (activeRole === 'viewer') return;
+    setPrintTarget(null);
+    setPrintSummaryConfig(config);
+    requestAnimationFrame(() => {
+      setTimeout(() => {
+        window.print();
+      }, 80);
     });
   };
 
@@ -316,8 +333,9 @@ export default function App() {
           onChangeRole={(role) => {
             if (isStudentKioskMode) return;
             setActiveRole(role);
-            if (role === 'viewer' && editingRecord) {
-              setEditingRecord(null);
+            if (role === 'viewer') {
+              if (editingRecord) setEditingRecord(null);
+              if (currentView === 'reports') setCurrentView('dashboard');
             }
           }}
           totalRecords={records.length}
@@ -334,6 +352,10 @@ export default function App() {
               isEphemeralServer={serverHealth ? !serverHealth.persistent : false}
               onStartNewScreening={handleStartNewScreening}
               onNavigateRecords={() => setCurrentView('records')}
+              onNavigateReports={() => {
+                setCurrentView('reports');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
               onNavigateSettings={() => setCurrentView('settings')}
               onPrintRecord={handlePrintRecord}
               onExportCsv={() => handleExportCsv()}
@@ -369,6 +391,19 @@ export default function App() {
               onExportCsv={(filtered) => handleExportCsv(filtered)}
               onPrintRecord={handlePrintRecord}
               onStartNewScreening={handleStartNewScreening}
+              onNavigateReports={() => {
+                setCurrentView('reports');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+            />
+          )}
+
+          {currentView === 'reports' && (
+            <ReportsView
+              activeRole={activeRole}
+              records={records}
+              contacts={contacts}
+              onPrintSummary={handlePrintSummary}
             />
           )}
 
@@ -400,7 +435,17 @@ export default function App() {
         />
 
         {/* Dedicated Print / PDF Report Container */}
-        <PrintableReport record={printTarget} contacts={contacts} />
+        {printSummaryConfig ? (
+          <div className="hidden print-only">
+            <A4SummaryReportSheet
+              records={records}
+              contacts={contacts}
+              config={printSummaryConfig}
+            />
+          </div>
+        ) : (
+          <PrintableReport record={printTarget} contacts={contacts} />
+        )}
       </div>
     </div>
   );

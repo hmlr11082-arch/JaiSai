@@ -69,6 +69,13 @@ export const Footer: React.FC<FooterProps> = ({
                 </button>
                 <button
                   type="button"
+                  onClick={() => onNavigate('reports')}
+                  className="hover:text-[#1E6F88] underline underline-offset-4 transition-colors"
+                >
+                  สรุปรายงาน PDF (A4)
+                </button>
+                <button
+                  type="button"
                   onClick={() => onNavigate('settings')}
                   className="hover:text-[#1E6F88] underline underline-offset-4 transition-colors"
                 >
